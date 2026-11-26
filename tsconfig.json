@@ -1,18 +1,10 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": [
-      "ESNext",
-      "DOM",
-      "DOM.Iterable"
-    ],
-    "types": [
-      "node",
-      "vite/client"
-    ],
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "resolveJsonModule": true,
+    "types": ["node", "vite/client"],
     "jsx": "react-jsx",
     "strict": true,
     "declaration": true,
@@ -22,12 +14,6 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "files": [
-    "src/client.tsx",
-    "src/router/index.ts",
-    "src/server/render.ts",
-    "src/vite/index.ts",
-    "src/vite/config.ts",
-    "src/vite/virtual.d.ts"
-  ]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
 }
