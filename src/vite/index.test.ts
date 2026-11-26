@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
+import preact from "@preact/preset-vite";
 import react from "@vitejs/plugin-react";
 import { build, createServer, type InlineConfig, preview } from "vite";
 import { discoverRoutes, validateRoutes } from "../routing/routes.ts";
 import { enrichRobots } from "../server/robots.ts";
 import { fotoneFlags } from "../server/runtime.ts";
 import { ssg } from "./index.ts";
+import preactConfig from "./preactConfig.ts";
 
 test("maps folders to URL segments and Home to the folder index", () => {
 	const pages = [
@@ -192,7 +194,10 @@ test("enriches crawler groups while preserving existing blocks", () => {
 	);
 });
 
-test("generates route output and serves matching dev and preview responses", async (context) => {
+const checkRouteOutput = async (
+	context: TestContext,
+	framework: "react" | "preact",
+) => {
 	const root = await mkdtemp(join(import.meta.dirname, ".ssg-test-"));
 
 	context.after(async () => {
@@ -240,10 +245,31 @@ test("generates route output and serves matching dev and preview responses", asy
 		'export const Page = ({ params }) => <h1>{params.lang + " missing page"}</h1>;',
 	);
 
+	const store = join(root, "node_modules", "fixture-store");
+
+	await mkdir(store, { recursive: true });
+
+	await writeFile(
+		join(store, "package.json"),
+		JSON.stringify({
+			name: "fixture-store",
+			type: "module",
+			exports: "./index.js",
+			peerDependencies: { react: "*" },
+		}),
+	);
+
+	await writeFile(
+		join(store, "index.js"),
+		`import { useSyncExternalStore } from "react";
+		 export const useValue = (value) => useSyncExternalStore(() => () => {}, () => value, () => value);`,
+	);
+
 	await writeFile(
 		join(root, "views/Solution.page.tsx"),
 		`
-    export const Page = ({ params }) => <><meta name="twitter:title" content={params.slug} /><h1>{params.slug}</h1></>;
+    import { useValue } from "fixture-store";
+    export const Page = ({ params }) => <><meta name="twitter:title" content={params.slug} /><h1>{useValue(params.slug)}</h1></>;
     export const Head = ({ params }) => <meta property="og:title" content={params.slug} />;
     export const route = {
       entries: [
@@ -284,11 +310,14 @@ test("generates route output and serves matching dev and preview responses", asy
 	);
 
 	const config: InlineConfig = {
+		environments:
+			framework === "preact" ? preactConfig.environments : undefined,
 		configFile,
 		root,
+		cacheDir: join(root, ".vite"),
 		logLevel: "silent",
 		plugins: [
-			react(),
+			framework === "preact" ? preact() : react(),
 			ssg({
 				excerpts: ({ route, html }) => [
 					{ href: route.pathname, title: route.params.slug, text: html },
@@ -361,12 +390,15 @@ test("generates route output and serves matching dev and preview responses", asy
 
 		assert.match(
 			page.split("</head>")[0],
-			/name="twitter:title" content="incontri"/,
+			framework === "preact"
+				? /<meta data-ssg-head name="twitter:title" content="incontri"/
+				: /<meta name="twitter:title" content="incontri"/,
 		);
 
 		assert.match(page, /<h1>incontri<\/h1>/);
 		assert.match(page, /@vite\/client/);
-		assert.match(page, /@react-refresh/);
+
+		if (framework === "react") assert.match(page, /@react-refresh/);
 
 		const index = await (await fetch(`${origin}/llms-index.json`)).json();
 
@@ -549,7 +581,13 @@ test("generates route output and serves matching dev and preview responses", asy
 	} finally {
 		await built.close();
 	}
-});
+};
+
+for (const framework of ["react", "preact"] as const) {
+	test(`generates ${framework} route output and serves matching dev and preview responses`, async (context) => {
+		await checkRouteOutput(context, framework);
+	});
+}
 
 test("uses built-in rendering and supports optional project overrides", async (context) => {
 	const root = await mkdtemp(join(import.meta.dirname, ".ssg-test-"));
@@ -609,7 +647,7 @@ test("uses built-in rendering and supports optional project overrides", async (c
 			new URL(client[1].replaceAll("&amp;", "&"), origin),
 		);
 
-		assert.match(await script.text(), /client\.tsx/);
+		assert.match(await script.text(), /reactClient\.tsx/);
 	} finally {
 		await server.close();
 	}

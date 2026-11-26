@@ -7,6 +7,7 @@ const routesId = "virtual:ssg/routes";
 export const entryId = "virtual:ssg/entry";
 
 type RoutePluginOptions = {
+	preact: boolean;
 	site?: Site;
 	redirects?: RuntimeOptions["redirects"];
 	timestamp: string;
@@ -45,14 +46,29 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 			return [...modules, table];
 		},
 		resolveId(id) {
+			if (id === "virtual:ssg/render-body") {
+				const name = getOptions().preact ? "preactDocument" : "reactDocument";
+				return fileURLToPath(
+					new URL(`../server/${name}.${extension}`, import.meta.url),
+				);
+			}
+
 			if (id === "virtual:ssg/client")
 				return fileURLToPath(
-					new URL(`../client.${jsxExtension}`, import.meta.url),
+					new URL(
+						getOptions().preact
+							? `../preactClient.${extension}`
+							: `../reactClient.${jsxExtension}`,
+						import.meta.url,
+					),
 				);
 
 			if (id === "virtual:ssg/router")
 				return fileURLToPath(
-					new URL(`../router/index.${extension}`, import.meta.url),
+					new URL(
+						`../router/${getOptions().preact ? "preactRouter" : "reactRouter"}.${extension}`,
+						import.meta.url,
+					),
 				);
 
 			if (id === "virtual:ssg/layout") return "\0virtual:ssg/layout";
@@ -77,7 +93,8 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 			}
 
 			if (id === `\0${routesId}`) {
-				const { locales, renderer, site, timestamp, redirects } = getOptions();
+				const { locales, renderer, site, timestamp, redirects, preact } =
+					getOptions();
 
 				const helper = fileURLToPath(
 					new URL(`../routing/routes.${extension}`, import.meta.url),
@@ -102,14 +119,17 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 
 					snapshot = JSON.stringify(routes);
 
-					table = `
+					const refresh = preact
+						? ""
+						: `
             const previous = window.__getReactRefreshIgnoredExports;
             window.__getReactRefreshIgnoredExports = (context) => {
               const ignored = previous?.(context) ?? [];
               return context.id.endsWith('.page.tsx') ? [...ignored, 'route'] : ignored;
             };
-            export const routes = ${snapshot};
           `;
+
+					table = `${refresh}\nexport const routes = ${snapshot};`;
 				} else {
 					table = `
           const modules = import.meta.glob('/views/**/*.page.tsx', { eager: true });

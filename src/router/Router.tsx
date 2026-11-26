@@ -23,12 +23,20 @@ const loadPage = (page: string) => {
 	return pending;
 };
 
+type PageModule = Awaited<ReturnType<typeof loadPage>>;
+const loaded = new Map<string, PageModule>();
+
+export const preloadPage = async (pathname: string) => {
+	const route = routeFor(appPath(pathname).replace(/\/+$/, "") || "/");
+	if (route?.page) loaded.set(route.page, await loadPage(route.page));
+};
+
 type RouterProps = { ssrPath?: string };
 
 type CurrentPageProps = { route: Route; page: string };
 
 const CurrentPage = ({ route, page }: CurrentPageProps) => {
-	const module = React.use(loadPage(page));
+	const module = loaded.get(page) ?? React.use(loadPage(page));
 	return <RoutePage route={route} module={module} />;
 };
 

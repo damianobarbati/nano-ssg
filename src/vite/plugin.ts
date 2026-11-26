@@ -14,6 +14,7 @@ import {
 	type PluginOption,
 	type ResolvedConfig,
 	searchForWorkspaceRoot,
+	type UserConfig,
 	type ViteDevServer,
 } from "vite";
 
@@ -52,6 +53,20 @@ export type SsgOptions = RuntimeOptions & {
 	publicEnv?: string[];
 	excerpts?: string | Entry["excerpts"];
 	rendererPlugins?: () => PluginOption[];
+};
+
+const loadFiles = async (server: ViteDevServer) => {
+	const extension = import.meta.url.endsWith(".js") ? "js" : "ts";
+
+	const path = fileURLToPath(
+		new URL(`../server/files.${extension}`, import.meta.url),
+	);
+
+	const result = (await server.ssrLoadModule(
+		`/@fs/${path}`,
+	)) as typeof import("../server/files.ts");
+
+	return result;
 };
 
 const htmlType = "text/html; charset=utf-8";
@@ -281,8 +296,13 @@ const templatePath = (index: string) => {
 	return result;
 };
 
-export const ssg = (overrides: SsgOptions = {}): Plugin[] => {
+export const createSsg = (
+	overrides: SsgOptions,
+	framework?: "react" | "preact",
+): Plugin[] => {
 	const timestamp = new Date().toISOString();
+	let preact = false;
+	let rendererConfig: Pick<UserConfig, "ssr" | "environments">;
 	let options: Awaited<ReturnType<typeof readOptions>>;
 	let indexPath: string;
 	let entry: string | undefined;
@@ -293,7 +313,25 @@ export const ssg = (overrides: SsgOptions = {}): Plugin[] => {
 		name: "ssg",
 		enforce: "post",
 		config(config, { command }) {
-			const resolution = { dedupe: ["react", "react-dom"] };
+			rendererConfig = {
+				ssr: config.ssr,
+				environments: { ssr: config.environments?.ssr ?? {} },
+			};
+
+			const aliases = config.resolve?.alias ?? {};
+
+			const preactAlias = Array.isArray(aliases)
+				? aliases.some(
+						({ find, replacement }) =>
+							find === "react" && replacement === "preact/compat",
+					)
+				: "react" in aliases && aliases.react === "preact/compat";
+
+			preact = framework ? framework === "preact" : preactAlias;
+
+			const resolution = {
+				dedupe: preact ? ["preact"] : ["react", "react-dom"],
+			};
 
 			if (command !== "serve") return { resolve: resolution };
 
@@ -304,7 +342,9 @@ export const ssg = (overrides: SsgOptions = {}): Plugin[] => {
 
 			return {
 				resolve: resolution,
-				optimizeDeps: { include: ["react-dom/client"] },
+				optimizeDeps: {
+					include: [preact ? "preact/compat/client" : "react-dom/client"],
+				},
 				server: { fs: { allow } },
 			};
 		},
@@ -358,11 +398,17 @@ export const ssg = (overrides: SsgOptions = {}): Plugin[] => {
 
 			renderer = await createServer({
 				configFile: false,
+				...rendererConfig,
 				root,
 				mode,
 				base,
 				resolve: { alias: resolution.alias, dedupe: resolution.dedupe },
-				oxc: { jsx: { runtime: "automatic" } },
+				oxc: {
+					jsx: {
+						runtime: "automatic",
+						importSource: preact ? "preact" : "react",
+					},
+				},
 				appType: "custom",
 				server: { middlewareMode: true, watch: null, ws: false },
 				optimizeDeps: { noDiscovery: true, include: [] },
@@ -379,7 +425,13 @@ export const ssg = (overrides: SsgOptions = {}): Plugin[] => {
 								return "";
 						},
 					},
-					virtualRoutes(() => ({ locales, site, timestamp, redirects })),
+					virtualRoutes(() => ({
+						preact,
+						locales,
+						site,
+						timestamp,
+						redirects,
+					})),
 					...(rendererPlugins ? rendererPlugins() : []),
 				],
 			});
@@ -389,9 +441,8 @@ export const ssg = (overrides: SsgOptions = {}): Plugin[] => {
 				await renderer.close();
 		},
 		async configureServer(server) {
-			const { llmsIndexFile, renderDocument, siteFiles } = await import(
-				"../server/files.ts"
-			);
+			const { llmsIndexFile, renderDocument, siteFiles } =
+				await loadFiles(server);
 
 			renderer = server;
 
@@ -568,9 +619,8 @@ export const ssg = (overrides: SsgOptions = {}): Plugin[] => {
 		generateBundle: {
 			order: "post",
 			async handler(_output, bundle) {
-				const { llmsIndexFile, renderDocument, siteFiles } = await import(
-					"../server/files.ts"
-				);
+				const { llmsIndexFile, renderDocument, siteFiles } =
+					await loadFiles(renderer);
 
 				const { runtime, excerpts, site } = options;
 				const index = bundle["index.html"];
@@ -670,6 +720,7 @@ export const ssg = (overrides: SsgOptions = {}): Plugin[] => {
 			},
 		},
 		virtualRoutes(() => ({
+			preact,
 			locales: options.runtime.locales,
 			redirects: options.runtime.redirects,
 			site: options.site,

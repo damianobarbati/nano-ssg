@@ -1,3 +1,8 @@
+declare module "virtual:ssg/render-body" {
+	export const renderHead: typeof import("../server/reactDocument.ts").renderHead;
+	export const renderBody: typeof import("../server/reactDocument.ts").renderBody;
+}
+
 declare module "virtual:ssg/client" {}
 
 declare module "virtual:ssg/routes" {
@@ -37,6 +42,7 @@ declare module "virtual:ssg/router" {
 	export type Site = import("../routing/routes.ts").Site;
 
 	export const routeFor: typeof import("virtual:ssg/routes").routeFor;
+	export const preloadPage: typeof import("../router/Router.tsx").preloadPage;
 	export const Router: typeof import("../router/Router.tsx").Router;
 	export const Link: typeof import("../router/Link.tsx").Link;
 	export const linkProps: typeof import("../router/Link.tsx").linkProps;

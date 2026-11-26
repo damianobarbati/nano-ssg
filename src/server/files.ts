@@ -1,5 +1,5 @@
+import { renderHead } from "virtual:ssg/render-body";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { PageMeta } from "../routing/head.ts";
 
 import {
@@ -18,7 +18,12 @@ export type { Site } from "../routing/routes.ts";
 
 export type Excerpt = { title: string; href: string; text: string };
 
-export type Rendered = { body?: string; head?: string; pageHead?: string };
+export type Rendered = {
+	body?: string;
+	head?: string;
+	pageHead?: string;
+	hydratedHead?: string;
+};
 
 type StaticFile = { body: string; type: string };
 
@@ -99,16 +104,17 @@ export const renderDocument = ({
 		return result;
 	});
 
-	const tags = renderToStaticMarkup(
+	const tags = renderHead(
 		createElement(PageMeta, {
 			route,
 			alternates: site ? alternates({ route, routes, site }) : [],
 		}),
 	);
 
-	const routeHead = markPrerenderedHead(
-		tags + (rendered.head ?? "") + (rendered.pageHead ?? ""),
-	);
+	const routeHead =
+		markPrerenderedHead(
+			tags + (rendered.head ?? "") + (rendered.pageHead ?? ""),
+		) + (rendered.hydratedHead ?? "");
 
 	const result = html.replace(
 		/<!--route-metadata-->|<!--route-ssg-->/g,

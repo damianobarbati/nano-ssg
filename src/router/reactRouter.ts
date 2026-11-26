@@ -14,4 +14,4 @@ export { Link, linkProps } from "./Link.tsx";
 export { NavLink } from "./NavLink.tsx";
 export { navigate, usePathname, useSearch } from "./navigation.ts";
 export { Redirect } from "./Redirect.tsx";
-export { Router } from "./Router.tsx";
+export { preloadPage, Router } from "./Router.tsx";

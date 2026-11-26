@@ -1,26 +1,25 @@
 # nano-ssg
 
-Pre-rendered React web application, made easy.  
-Built on `vite`, `react`, and `tailwind`.  
+Static site generation for React or Preact applications with Vite.
 
 ## Quick start
 
-Start with an ESM project that uses Vite 8, React 19, React DOM 19, and `@vitejs/plugin-react`. Install the plugin as a
-development dependency.
-
-```sh
-npm install nano-ssg
-```
-
-Add the plugin to `vite.config.ts`.
+In an existing Vite 8 React app, use this preset in `vite.config.ts`:
 
 ```ts
-import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
-import { ssg } from 'nano-ssg';
-
-export default defineConfig({ root: 'src', plugins: [react(), ssg()] });
+export { default } from 'nano-ssg/react';
 ```
+
+To switch to Preact, install `preact@11` in the app and change the preset import:
+
+```ts
+export { default } from 'nano-ssg/preact';
+```
+
+The Preact preset maps React imports to `preact/compat`, which ships with Preact.
+Keep existing React imports and TypeScript settings in React-authored apps.
+For a new project, install Vite and nano-ssg as development dependencies and install
+the runtime for your chosen preset (`react` and `react-dom`, or `preact`).
 
 Create `src/views/docs/Setup.page.tsx`.
 
@@ -122,6 +121,7 @@ read the current URL. The page receives `pathname`, `params`, and `metadata`. Us
 
 Set `route.render` to `'shell'` for a page that renders in the browser. A custom browser entry can hydrate with
 `<Router ssrPath={window.location.pathname} />` or mount an empty shell with `<Router />`. Advanced integrations can
+use `await preloadPage(window.location.pathname)` from `virtual:ssg/router` before hydrating a custom Preact entry. You can also
 supply custom routes or rendering in `entry-server.tsx` beside the Vite config.
 
 ## Configuration
@@ -155,12 +155,26 @@ export default {
 
 ## Optional Vite preset
 
-To use the shared preset, put `export { default } from 'nano-ssg/config';` in `vite.config.ts`. It sets the Vite root to
+To use the shared preset, put `export { default } from 'nano-ssg/react';` in `vite.config.ts`. It sets the Vite root to
 `src`, writes to `dist`, loads environment files from the workspace root, and serves on port 3000 on all interfaces with
-all hostnames allowed. It enables React Compiler, Tailwind CSS, Brotli compression, and a bundle report at
+all hostnames allowed. It enables Tailwind CSS, Brotli compression, and a bundle report at
 `.report/bundle.html` in the workspace root.
 
-The preset inserts the HTML from React directly into the page template during development and production builds.
+For Preact, use `export { default } from 'nano-ssg/preact';` with the Preact dependencies listed above. Both presets insert the rendered HTML into the template during development and production builds. The React preset also enables React Compiler.
 
-Install Vite in your app to run the dev server and production build. Installing `nano-ssg` also installs all plugins
-used by the shared preset.
+When upgrading, replace `nano-ssg/config` with `nano-ssg/react` and `nano-ssg/config/preact` with `nano-ssg/preact`.
+
+## Extend the Vite preset
+
+You can extend the default preset as you need:
+
+```ts
+import preset from "nano-ssg/preact";
+import { mergeConfig } from "vite";
+
+export default mergeConfig(preset, {
+  root: import.meta.dirname,
+  base: "/nano-ux/",
+  build: { outDir: "dist" },
+});
+```
