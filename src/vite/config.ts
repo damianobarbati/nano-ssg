@@ -12,7 +12,11 @@ const workspaceRoot = searchForWorkspaceRoot(process.cwd());
 export default defineConfig({
 	root: "./src",
 	envDir: workspaceRoot,
-	build: { outDir: "../dist", emptyOutDir: true },
+	build: {
+		outDir: "../dist",
+		emptyOutDir: true,
+		rolldownOptions: { output: { strictExecutionOrder: true } },
+	},
 	server: { host: true, allowedHosts: true, port: 3000, strictPort: true },
 	plugins: [
 		react(),

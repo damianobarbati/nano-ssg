@@ -1,7 +1,7 @@
 # nano-ssg
 
-Generate pre-rendered React web application.  
-Based on React and Vite.
+Pre-rendered React web application, made easy.  
+Built on `vite`, `react`, and `tailwind`.  
 
 ## Quick start
 
