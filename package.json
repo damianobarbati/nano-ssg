@@ -31,7 +31,7 @@
   "types": "./dist/vite/public.d.ts",
   "scripts": {
     "build": "rm -rf dist && tsc && cp src/vite/*.d.ts src/vite/template.html dist/vite/",
-    "lint": "tsc --noEmit",
+    "lint": "oxlint --fix && biome check --write --unsafe && tsc --noEmit",
     "test": "node --test src/vite/index.test.ts",
     "prepack": "pnpm run build",
     "dev": "tsc --watch"
@@ -52,9 +52,12 @@
     "vite": "^8.3.8"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
     "@types/node": "^26.6.10",
     "@types/react": "^19.3.2",
     "@types/react-dom": "^19.3.0",
+    "oxlint": "^1.95.0",
+    "oxlint-better": "^1.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "~7.0.2",

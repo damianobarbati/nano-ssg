@@ -294,9 +294,11 @@ export const ssg = (overrides: SsgOptions = {}): Plugin[] => {
 		enforce: "post",
 		config(config, { command }) {
 			const resolution = { dedupe: ["react", "react-dom"] };
+
 			if (command !== "serve") return { resolve: resolution };
 
 			const allow = [fileURLToPath(new URL("../", import.meta.url))];
+
 			if (!config.server?.fs?.allow)
 				allow.push(searchForWorkspaceRoot(resolve(config.root ?? ".")));
 
