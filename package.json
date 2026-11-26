@@ -1,0 +1,64 @@
+{
+  "name": "nano-ssg",
+  "version": "0.0.1",
+  "description": "Static site generation for React and Vite.",
+  "license": "MIT",
+  "author": "Damiano Barbati <damiano.barbati@gmail.com> (https://github.com/damianobarbati)",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/vite/public.d.ts",
+      "import": "./dist/vite/index.js"
+    },
+    "./config": {
+      "types": "./dist/vite/config.d.ts",
+      "import": "./dist/vite/config.js"
+    },
+    "./excerpts": {
+      "types": "./dist/server/excerpts.d.ts",
+      "import": "./dist/server/excerpts.js"
+    },
+    "./types": {
+      "types": "./dist/vite/virtual.d.ts"
+    }
+  },
+  "types": "./dist/vite/public.d.ts",
+  "scripts": {
+    "build": "rm -rf dist && tsc && cp src/vite/*.d.ts src/vite/template.html dist/vite/",
+    "lint": "tsc --noEmit",
+    "test": "node --test src/vite/index.test.ts",
+    "prepack": "pnpm run build",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "@babel/core": "^8.1.3",
+    "@rolldown/plugin-babel": "^0.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "rollup-plugin-visualizer": "^7.3.0",
+    "tailwindcss": "^4.3.5",
+    "vite-plugin-compression2": "^2.5.4"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.3.8"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.10",
+    "@types/react": "^19.3.2",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.8"
+  },
+  "packageManager": "pnpm@12.23.0"
+}
