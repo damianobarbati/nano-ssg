@@ -1,6 +1,6 @@
 {
   "name": "nano-ssg",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "description": "Static site generation for React or Preact with Vite.",
   "license": "MIT",
   "author": "Damiano Barbati <damiano.barbati@gmail.com> (https://github.com/damianobarbati)",
