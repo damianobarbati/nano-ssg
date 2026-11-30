@@ -12,7 +12,6 @@ const config: UserConfig = {
 			},
 			optimizeDeps: {
 				noDiscovery: false,
-				entries: ["views/**/*.page.tsx", "index.tsx"],
 				exclude: ["preact", "preact-render-to-string", "nano-ssg"],
 			},
 		},

@@ -91,6 +91,7 @@ export type PageRoute = PageMetadata & {
 	);
 
 type DiscoverRoutesInput = {
+	pagesDir?: string;
 	site?: Site;
 	metadata?: PageMetadata;
 	timestamp?: string;
@@ -196,8 +197,14 @@ type InferredPageRoute = {
 	pattern: string;
 };
 
-const inferPageRoute = (page: string): InferredPageRoute => {
-	const relativeName = page.slice("/views/".length, -".page.tsx".length);
+const inferPageRoute = ({
+	page,
+	pagesDir,
+}: {
+	page: string;
+	pagesDir: string;
+}): InferredPageRoute => {
+	const relativeName = page.slice(pagesDir.length + 2, -".page.tsx".length);
 	const parts = relativeName.split("/");
 	const filename = parts[parts.length - 1];
 	const folders = parts.slice(0, -1);
@@ -212,7 +219,7 @@ const inferPageRoute = (page: string): InferredPageRoute => {
 		].join("/");
 
 		throw new Error(
-			`Move ${page} to /views/${suggestion}.page.tsx. Use folders for nested routes.`,
+			`Move ${page} to /${pagesDir}/${suggestion}.page.tsx. Use folders for nested routes.`,
 		);
 	}
 
@@ -262,6 +269,7 @@ const applyRouteMetadata = ({
 
 export const discoverRoutes = ({
 	pages,
+	pagesDir = "views",
 	metadata,
 	options,
 	locales,
@@ -273,7 +281,7 @@ export const discoverRoutes = ({
 	const routes: Route[] = [];
 
 	for (const page of pages) {
-		const inferred = inferPageRoute(page);
+		const inferred = inferPageRoute({ page, pagesDir });
 		const settings = options[page] ?? {};
 		const pattern = settings.pattern ?? inferred.pattern;
 		const entries = settings.entries ?? [{}];

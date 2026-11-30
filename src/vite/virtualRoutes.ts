@@ -7,6 +7,7 @@ const routesId = "virtual:ssg/routes";
 export const entryId = "virtual:ssg/entry";
 
 type RoutePluginOptions = {
+	pagesDir: string;
 	preact: boolean;
 	site?: Site;
 	metadata?: PageMetadata;
@@ -95,6 +96,7 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 
 			if (id === `\0${routesId}`) {
 				const {
+					pagesDir,
 					locales,
 					renderer,
 					site,
@@ -108,6 +110,7 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 					new URL(`../routing/routes.${extension}`, import.meta.url),
 				);
 
+				const pageGlob = JSON.stringify(`/${pagesDir}/**/*.page.tsx`);
 				let table: string;
 
 				if (this.environment.name === "client" && renderer) {
@@ -140,16 +143,16 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 					table = `${refresh}\nexport const routes = ${snapshot};`;
 				} else {
 					table = `
-          const modules = import.meta.glob('/views/**/*.page.tsx', { eager: true });
+          const modules = import.meta.glob(${pageGlob}, { eager: true });
           const options = Object.fromEntries(Object.entries(modules).map(([path, module]) => [path, module.route]));
-          const discovered = discoverRoutes({ pages: Object.keys(pages), options, locales, site, metadata: ${JSON.stringify(metadata)}, timestamp: ${JSON.stringify(timestamp)} });
+          const discovered = discoverRoutes({ pages: Object.keys(pages), pagesDir: ${JSON.stringify(pagesDir)}, options, locales, site, metadata: ${JSON.stringify(metadata)}, timestamp: ${JSON.stringify(timestamp)} });
           export const routes = finalizeRoutes({routes: discovered, locales, redirects: ${JSON.stringify(redirects ?? [])}});
         `;
 				}
 
 				const result = `
         import { discoverRoutes, finalizeRoutes, findRoute } from ${JSON.stringify(`/@fs/${helper}`)};
-        export const pages = import.meta.glob('/views/**/*.page.tsx');
+        export const pages = import.meta.glob(${pageGlob});
         const locales = ${JSON.stringify(locales)};
         export const site = ${JSON.stringify(site)};
         ${table}

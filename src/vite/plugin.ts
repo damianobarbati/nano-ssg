@@ -52,6 +52,7 @@ type Entry = {
 export type SsgOptions = RuntimeOptions & {
 	site?: Site;
 	publicEnv?: string[];
+	pagesDir?: string;
 	metadata?: PageMetadata;
 };
 
@@ -206,6 +207,7 @@ const readOptions = async (
 		env,
 		publicEnv,
 		redirects = [],
+		pagesDir = "views",
 		...options
 	} = { ...file, ...overrides };
 
@@ -221,6 +223,14 @@ const readOptions = async (
 	if ("pages" in options)
 		throw new Error(
 			"Remove the pages option. SSG discovers *.page.tsx files under views/ in the Vite root.",
+		);
+
+	if (
+		typeof pagesDir !== "string" ||
+		!/^[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*$/u.test(pagesDir)
+	)
+		throw new Error(
+			"pagesDir must be a directory path relative to the Vite root, without leading or trailing slashes.",
 		);
 
 	const site = options.site;
@@ -240,6 +250,7 @@ const readOptions = async (
 
 	const result = {
 		...options,
+		pagesDir,
 		metadata,
 		runtime: { locales, env: names, redirects },
 	};
@@ -332,6 +343,7 @@ export const createSsg = (
 				},
 				server: { fs: { allow } },
 			};
+
 			return result2;
 		},
 		async configResolved(config) {
@@ -354,22 +366,48 @@ export const createSsg = (
 			indexPath = normalizePath(resolve(config.root, "index.html"));
 			options = await readOptions(config, settingsPath, overrides);
 
+			const entries = [`${options.pagesDir}/**/*.page.tsx`];
+
+			if (
+				statSync(resolve(config.root, "index.tsx"), { throwIfNoEntry: false })
+			)
+				entries.push("index.tsx");
+
 			if (
 				config.command === "serve" &&
 				!config.environments.client.optimizeDeps.entries &&
 				!config.build.rolldownOptions.input
 			) {
-				const entries = ["views/**/*.page.tsx"];
-
-				if (
-					statSync(resolve(config.root, "index.tsx"), { throwIfNoEntry: false })
-				)
-					entries.push("index.tsx");
+				const clientEntries = [...entries];
 
 				if (statSync(indexPath, { throwIfNoEntry: false }))
-					entries.push("index.html");
+					clientEntries.push("index.html");
 
-				config.environments.client.optimizeDeps.entries = entries;
+				config.environments.client.optimizeDeps.entries = clientEntries;
+			}
+
+			const ssrEnvironment = config.environments.ssr;
+
+			if (
+				preact &&
+				ssrEnvironment &&
+				ssrEnvironment.optimizeDeps.noDiscovery === false &&
+				!ssrEnvironment.optimizeDeps.entries
+			) {
+				ssrEnvironment.optimizeDeps.entries = entries;
+
+				rendererConfig = {
+					...rendererConfig,
+					environments: {
+						ssr: {
+							...rendererConfig.environments?.ssr,
+							optimizeDeps: {
+								...rendererConfig.environments?.ssr?.optimizeDeps,
+								entries,
+							},
+						},
+					},
+				};
 			}
 
 			const path = resolve(directory, "entry-server.tsx");
@@ -422,6 +460,7 @@ export const createSsg = (
 						},
 					},
 					virtualRoutes(() => ({
+						pagesDir: options.pagesDir,
 						preact,
 						locales,
 						site,
@@ -745,6 +784,7 @@ export const createSsg = (
 			},
 		},
 		virtualRoutes(() => ({
+			pagesDir: options.pagesDir,
 			preact,
 			locales: options.runtime.locales,
 			redirects: options.runtime.redirects,

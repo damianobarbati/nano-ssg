@@ -191,6 +191,7 @@ test("enriches crawler groups while preserving existing blocks", () => {
 const checkRouteOutput = async (
 	context: TestContext,
 	framework: "react" | "preact",
+	pagesDir?: string,
 ) => {
 	const root = await mkdtemp(join(import.meta.dirname, ".ssg-test-"));
 
@@ -198,8 +199,10 @@ const checkRouteOutput = async (
 		await rm(root, { recursive: true, force: true });
 	});
 
-	await mkdir(join(root, "views"));
-	await mkdir(join(root, "views", "legal"), { recursive: true });
+	const pageDirectory = pagesDir ?? "views";
+
+	await mkdir(join(root, pageDirectory));
+	await mkdir(join(root, pageDirectory, "legal"), { recursive: true });
 	await mkdir(join(root, "public"));
 
 	await writeFile(
@@ -228,22 +231,22 @@ const checkRouteOutput = async (
 	await writeFile(join(root, "main.ts"), 'import "virtual:ssg/client";');
 
 	await writeFile(
-		join(root, "views/Home.page.tsx"),
+		join(root, pageDirectory, "Home.page.tsx"),
 		'export const route = { title: "Home", locales: ["en", "it"] }; export const Page = () => <h1>Home</h1>;',
 	);
 
 	await writeFile(
-		join(root, "views/legal/Terms.page.tsx"),
+		join(root, pageDirectory, "legal/Terms.page.tsx"),
 		'export const Page = () => <h1>Terms</h1>; export const route = { title: "Legal terms" };',
 	);
 
 	await writeFile(
-		join(root, "views/Account.page.tsx"),
+		join(root, pageDirectory, "Account.page.tsx"),
 		'export const Page = () => <h1>Account</h1>; export const route = { title: "Account", locales: ["en", "it"], robots_crawl: false, render: "client" };',
 	);
 
 	await writeFile(
-		join(root, "views/NotFound.page.tsx"),
+		join(root, pageDirectory, "NotFound.page.tsx"),
 		'export const route = { locales: ["en", "it"] }; export const Page = ({ params }) => <h1>{params.lang + " missing page"}</h1>;',
 	);
 
@@ -268,7 +271,7 @@ const checkRouteOutput = async (
 	);
 
 	await writeFile(
-		join(root, "views/Solution.page.tsx"),
+		join(root, pageDirectory, "Solution.page.tsx"),
 		`
     import { useValue } from "fixture-store";
     export const Page = ({ params }) => <><meta name="twitter:title" content={params.slug} /><h1>{useValue(params.slug)}</h1><small>PRERENDER_PLUGIN_MARKER</small></>;
@@ -309,7 +312,7 @@ const checkRouteOutput = async (
 	await writeFile(
 		join(directory, "nano-ssg.config.ts"),
 		`import { runtime } from '../runtime.ts';
-     export default { locales: runtime.locales, publicEnv: runtime.env, site: { url: 'https://example.com', name: 'Example' } };`,
+     export default { pagesDir: ${JSON.stringify(pagesDir)}, locales: runtime.locales, publicEnv: runtime.env, site: { url: 'https://example.com', name: 'Example' } };`,
 	);
 
 	const config: InlineConfig = {
@@ -433,7 +436,7 @@ const checkRouteOutput = async (
 		assert.match(await (await fetch(clientRoutes)).text(), /Legal terms/);
 
 		await writeFile(
-			join(root, "views/legal/Terms.page.tsx"),
+			join(root, pageDirectory, "legal/Terms.page.tsx"),
 			'export const Page = () => <h1>Terms</h1>; export const route = { title: "Updated terms" };',
 		);
 
@@ -449,7 +452,7 @@ const checkRouteOutput = async (
 		assert.match(updated, /Updated terms/);
 
 		await writeFile(
-			join(root, "views/About.page.tsx"),
+			join(root, pageDirectory, "About.page.tsx"),
 			'export const route = { locales: ["en"] }; export const Page = () => <h1>About</h1>;',
 		);
 
@@ -606,6 +609,10 @@ for (const framework of ["react", "preact"] as const) {
 		await checkRouteOutput(context, framework);
 	});
 }
+
+test("discovers Preact pages from a custom directory", async (context) => {
+	await checkRouteOutput(context, "preact", "demo");
+});
 
 test("uses built-in rendering and supports optional project overrides", async (context) => {
 	const root = await mkdtemp(join(import.meta.dirname, ".ssg-test-"));
