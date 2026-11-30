@@ -32,6 +32,7 @@ export const resolveMetadata = (
 	const result: Metadata = {
 		title,
 		description,
+		favicon: input.favicon,
 		canonical,
 		indexable,
 		follow: input.robots_follow,

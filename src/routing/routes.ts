@@ -14,6 +14,7 @@ type LlmLink = {
 export type PageMetadata = {
 	title?: string;
 	description?: string;
+	favicon?: string;
 	canonical?: string;
 	last_modified?: string;
 	robots_crawl?: boolean;
@@ -45,6 +46,7 @@ export type Metadata = {
 	siteName?: string;
 	title?: string;
 	description?: string;
+	favicon?: string;
 	canonical?: string;
 	indexable?: boolean;
 	jsonLd?: JsonObject | JsonObject[];

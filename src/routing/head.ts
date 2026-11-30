@@ -22,6 +22,11 @@ export const PageMeta = ({ route, alternates }: PageMetaProps) => {
 			h("title", { key: "title" }, metadata.documentTitle ?? metadata.title),
 		);
 
+	if (metadata.favicon)
+		tags.push(
+			h("link", { key: "favicon", rel: "icon", href: metadata.favicon }),
+		);
+
 	if (metadata.description)
 		tags.push(
 			h("meta", {
