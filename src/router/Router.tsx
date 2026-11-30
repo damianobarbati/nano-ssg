@@ -37,6 +37,7 @@ type CurrentPageProps = { route: Route; page: string };
 
 const CurrentPage = ({ route, page }: CurrentPageProps) => {
 	const module = loaded.get(page) ?? React.use(loadPage(page));
+
 	return <RoutePage route={route} module={module} />;
 };
 

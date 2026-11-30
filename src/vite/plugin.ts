@@ -325,13 +325,14 @@ export const createSsg = (
 			if (!config.server?.fs?.allow)
 				allow.push(searchForWorkspaceRoot(resolve(config.root ?? ".")));
 
-			return {
+			const result2 = {
 				resolve: resolution,
 				optimizeDeps: {
 					include: [preact ? "preact/compat/client" : "react-dom/client"],
 				},
 				server: { fs: { allow } },
 			};
+			return result2;
 		},
 		async configResolved(config) {
 			if (config.command === "build") {
