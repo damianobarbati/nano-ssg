@@ -7,16 +7,13 @@ import {
 	canonical,
 	isCanonical,
 	isIndexable,
+	textDirection,
 } from "../routing/metadata.ts";
 
 import { type Route, routeFile, type Site } from "../routing/routes.ts";
 import type { RuntimeOptions } from "./runtime.ts";
 
-export const llmsIndexFile = "llms-index.json";
-
 export type { Site } from "../routing/routes.ts";
-
-export type Excerpt = { title: string; href: string; text: string };
 
 export type Rendered = {
 	body?: string;
@@ -81,9 +78,7 @@ export const renderDocument = ({
 
 	const language = route.metadata?.language ?? route.locale ?? site?.locale;
 
-	const direction =
-		route.metadata?.direction ??
-		(language && /^(ar|fa|he|ur)(-|$)/i.test(language) ? "rtl" : undefined);
+	const direction = route.metadata?.direction ?? textDirection(language);
 
 	const attributes = { lang: language, dir: direction };
 
@@ -168,7 +163,7 @@ const llms = ({ routes, site }: { routes: Route[]; site: Site }) => {
 	const groups = new Map<string, string[]>();
 
 	for (const route of routes) {
-		if (route.status || route.render === "shell") continue;
+		if (route.status || route.render === "client") continue;
 
 		const metadata = route.metadata;
 

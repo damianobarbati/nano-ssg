@@ -35,7 +35,7 @@ export const render = async (
 			)
 		: "";
 
-	if (route.render === "shell") return { head };
+	if (route.render === "client") return { head };
 
 	if (!Page) throw new Error(`Missing Page export in ${route.page}`);
 

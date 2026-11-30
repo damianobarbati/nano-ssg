@@ -9,7 +9,7 @@ type PageMetaProps = {
 
 export const PageMeta = ({ route, alternates }: PageMetaProps) => {
 	const metadata = route.metadata ?? {};
-	const { social, canonical, language } = metadata;
+	const { openGraph, canonical, language } = metadata;
 	const tags: ReactNode[] = [];
 	const directives: string[] = [];
 
@@ -51,20 +51,19 @@ export const PageMeta = ({ route, alternates }: PageMetaProps) => {
 		);
 	}
 
-	if (social) {
-		const image = social.image;
+	if (openGraph) {
+		const { image, type, width, height } = openGraph;
 
 		const properties = {
-			"og:type": social.type,
+			"og:type": type,
 			"og:site_name": metadata.siteName,
-			"og:title": social.title,
-			"og:description": social.description,
+			"og:title": metadata.title,
+			"og:description": metadata.description,
 			"og:url": canonical,
-			"og:image": image?.url,
-			"og:image:alt": image?.alt,
-			"og:image:width": image?.width,
-			"og:image:height": image?.height,
-			"og:image:type": image?.type,
+			"og:image": image,
+			"og:image:alt": image ? metadata.title : undefined,
+			"og:image:width": width,
+			"og:image:height": height,
 			"og:locale": language?.includes("-")
 				? language.replaceAll("-", "_")
 				: undefined,
@@ -86,19 +85,6 @@ export const PageMeta = ({ route, alternates }: PageMetaProps) => {
 						content: locale.replaceAll("-", "_"),
 					}),
 				);
-		}
-
-		const card = {
-			"twitter:card": social.card,
-			"twitter:title": social.title,
-			"twitter:description": social.description,
-			"twitter:image": image?.url,
-			"twitter:image:alt": image?.alt,
-		};
-
-		for (const [name, content] of Object.entries(card)) {
-			if (content !== undefined)
-				tags.push(h("meta", { key: name, name, content }));
 		}
 	}
 

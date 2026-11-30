@@ -1,4 +1,4 @@
-import { mergeMetadata, resolveMetadata } from "./metadata.ts";
+import { resolveMetadata } from "./metadata.ts";
 export type Params = Record<string, string>;
 
 type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
@@ -11,33 +11,22 @@ type LlmLink = {
 	description?: string;
 };
 
-type Social = {
-	title?: string;
-	description?: string;
-	type?: string;
-	card?: "summary" | "summary_large_image";
-	image?: {
-		url: string;
-		alt: string;
-		width?: number;
-		height?: number;
-		type?: string;
-	};
-};
-
 export type PageMetadata = {
 	title?: string;
 	description?: string;
 	canonical?: string;
-	lastModified?: string;
-	robots?: { crawl?: boolean; index?: boolean; follow?: boolean };
+	last_modified?: string;
+	robots_crawl?: boolean;
+	robots_index?: boolean;
+	robots_follow?: boolean;
 	sitemap?: boolean;
-	social?: false | Social;
-	jsonLd?: false | JsonObject | JsonObject[];
-	locale?: string;
+	og_type?: string;
+	og_image?: string;
+	json_ld?: false | JsonObject | JsonObject[];
+	language?: string;
 	direction?: "ltr" | "rtl";
-	contentId?: string;
-	llms?: { links?: false | LlmLink[]; content?: boolean };
+	content_id?: string;
+	llms_links?: false | LlmLink[];
 };
 
 export type Site = {
@@ -46,14 +35,13 @@ export type Site = {
 	summary?: string;
 	locale?: string;
 	titleTemplate?: string;
-	metadata?: PageMetadata;
 };
 
 export type Metadata = {
 	documentTitle?: string;
 	follow?: boolean;
 	sitemap?: boolean;
-	social?: Social;
+	openGraph?: { type: string; image?: string; width?: number; height?: number };
 	siteName?: string;
 	title?: string;
 	description?: string;
@@ -78,32 +66,31 @@ export type Route = {
 	locale?: string;
 	page?: string;
 	status?: 404;
-	render?: "shell";
+	render?: "client";
 	robots?: "disallow";
-	assistant?: boolean;
 	metadata?: Metadata;
 };
 
-type Entry = {
+type Entry = PageMetadata & {
 	path?: string;
 	params?: Params;
-	locale?: string;
-	metadata?: PageMetadata;
+	route_locale?: string;
 };
 
 export type PageProps = Pick<Route, "pathname" | "params" | "metadata">;
 
-export type PageRoute = {
+export type PageRoute = PageMetadata & {
 	locales?: false | string[];
-	render?: "shell";
-	metadata?: PageMetadata | ((route: Route) => PageMetadata);
+	render?: "client";
+	resolve_metadata?: (route: Route) => PageMetadata;
 } & (
-	| { pattern?: never; entries?: Entry[] }
-	| { pattern: string; entries?: (Entry & { path?: never })[] }
-);
+		| { pattern?: never; entries?: Entry[] }
+		| { pattern: string; entries?: (Entry & { path?: never })[] }
+	);
 
 type DiscoverRoutesInput = {
 	site?: Site;
+	metadata?: PageMetadata;
 	timestamp?: string;
 	pages: string[];
 	options: Record<string, PageRoute | undefined>;
@@ -243,6 +230,7 @@ type ApplyRouteMetadataInput = {
 	site?: Site;
 	timestamp: string;
 	defaultContentId?: string;
+	metadata?: PageMetadata;
 };
 
 const applyRouteMetadata = ({
@@ -252,27 +240,18 @@ const applyRouteMetadata = ({
 	site,
 	timestamp,
 	defaultContentId,
+	metadata,
 }: ApplyRouteMetadataInput) => {
-	const { pathname } = route;
-
-	const pageMetadata =
-		typeof settings.metadata === "function"
-			? settings.metadata(route)
-			: settings.metadata;
-
-	const base = mergeMetadata(site?.metadata ?? {}, pageMetadata ?? {});
-	const input = mergeMetadata(base, entry.metadata ?? {});
-
-	if ((pageMetadata || entry.metadata) && !input.title?.trim()) {
-		throw new Error(`Missing metadata title for ${pathname}.`);
-	}
+	const input = {
+		...metadata,
+		...settings,
+		...settings.resolve_metadata?.(route),
+		...entry,
+	};
 
 	route.metadata = resolveMetadata(route, input, timestamp, site);
 
-	if (input.robots?.crawl !== undefined)
-		route.robots = input.robots.crawl ? undefined : "disallow";
-
-	route.assistant = input.llms?.content;
+	if (input.robots_crawl === false) route.robots = "disallow";
 
 	if (defaultContentId !== undefined && !route.metadata.contentId) {
 		route.metadata.contentId = defaultContentId;
@@ -281,6 +260,7 @@ const applyRouteMetadata = ({
 
 export const discoverRoutes = ({
 	pages,
+	metadata,
 	options,
 	locales,
 	site,
@@ -296,8 +276,7 @@ export const discoverRoutes = ({
 		const pattern = settings.pattern ?? inferred.pattern;
 		const entries = settings.entries ?? [{}];
 
-		const pageLocales =
-			settings.locales === false ? [] : (settings.locales ?? locales);
+		const pageLocales = settings.locales || [];
 
 		validateLocales(pageLocales);
 
@@ -310,14 +289,17 @@ export const discoverRoutes = ({
 			if (entry.path !== undefined && settings.pattern !== undefined)
 				throw new Error(`Choose a path or pattern in ${page}.`);
 
-			if (entry.locale !== undefined && !pageLocales.includes(entry.locale))
+			if (
+				entry.route_locale !== undefined &&
+				!pageLocales.includes(entry.route_locale)
+			)
 				throw new Error(
-					`Unknown or disabled locale "${entry.locale}" in ${page}.`,
+					`Unknown or disabled locale "${entry.route_locale}" in ${page}.`,
 				);
 
-			const languages = entry.locale ? [entry.locale] : pageLocales;
+			const languages = entry.route_locale ? [entry.route_locale] : pageLocales;
 
-			if (entry.path !== undefined && languages.length && !entry.locale)
+			if (entry.path !== undefined && languages.length && !entry.route_locale)
 				throw new Error(
 					`Specify locale for localized path "${entry.path}" in ${page}.`,
 				);
@@ -350,6 +332,7 @@ export const discoverRoutes = ({
 					settings,
 					entry,
 					site,
+					metadata,
 					timestamp,
 					defaultContentId:
 						locale && !settings.entries ? inferred.relativeName : undefined,
@@ -448,6 +431,25 @@ export const finalizeRoutes = ({
 
 	validateRoutes({ routes, locales });
 	return routes;
+};
+
+export const localizedHomeLocales = ({
+	routes,
+	locales,
+}: {
+	routes: { pathname: string; status?: number }[];
+	locales: string[];
+}) => {
+	if (routes.some(({ pathname }) => pathname === "/")) return [];
+
+	const result = locales.filter((locale) =>
+		routes.some(
+			({ pathname, status }) =>
+				pathname === `/${locale}` && (status === undefined || status === 200),
+		),
+	);
+
+	return result;
 };
 
 export const findRoute = <

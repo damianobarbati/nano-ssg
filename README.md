@@ -1,51 +1,67 @@
 # nano-ssg
 
-Static site generation for React or Preact applications with Vite.
+nano-ssg prerenders React and Preact pages to static HTML at build time with Vite. It generates SEO metadata, localized
+alternate links, Open Graph previews, `robots.txt`, a sitemap, and optional `llms.txt` links.
 
 ## Quick start
 
-In an existing Vite 8 React app, use this preset in `vite.config.ts`:
+In an existing Vite 8 React app, install nano-ssg.
+
+```sh
+npm add -D nano-ssg react react-dom
+```
+
+Use the React preset in `vite.config.ts`.
 
 ```ts
 export { default } from 'nano-ssg/react';
 ```
 
-To switch to Preact, install `preact@11` in the app and change the preset import:
+For Preact, install nano-ssg and Preact 11.
+
+```sh
+npm add -D nano-ssg preact@11
+```
+
+Use the Preact preset in `vite.config.ts`.
 
 ```ts
 export { default } from 'nano-ssg/preact';
 ```
 
-The Preact preset maps React imports to `preact/compat`, which ships with Preact.
-Keep existing React imports and TypeScript settings in React-authored apps.
-For a new project, install Vite and nano-ssg as development dependencies and install
-the runtime for your chosen preset (`react` and `react-dom`, or `preact`).
-
-Create `src/views/docs/Setup.page.tsx`.
+Create `src/views/Home.page.tsx`.
 
 ```tsx
+export const route = {
+  title: 'Welcome to nano-ssg',
+  description: 'Your first page prerendered with nano-ssg.',
+};
+
 export const Page = () => (
   <main>
-    <h1>Setup</h1>
+    <h1>{route.title}</h1>
+    <p>{route.description}</p>
   </main>
 );
-
-export const route = { metadata: { title: 'Setup' } };
 ```
 
-Run `npx -y vite --port 3000` to serve dev mode with hot reload.     
-Run `npx -y vite build && npx -y fotone --port 3000 ./dist` to serve production build.
+Run `npx vite` to start the development server with hot reload. Open <http://localhost:3000/>.
 
-`nano-ssg` generates `dist/docs/setup.html`.
+Stop the development server before serving the production build on the same port.
 
-Open <localhost:3000/docs/setup> to see the result.
+```sh
+npx vite build
+npx -y fotone --port 3000 ./dist
+```
+
+nano-ssg generates `dist/index.html`.  
+Open <http://localhost:3000/> to see the production page.
 
 ## How routing works
 
 The plugin discovers `*.page.tsx` files under the Vite root.  
 In the quick start, the Vite root is `src/`. Each folder adds a URL segment.  
-Names use kebab case in URLs.  
-Use folders for nesting.
+Names use kebab case in URLs. Use folders for nesting.
 
 | File under `src/views/` | URL           | File under `dist/` |
 |-------------------------|---------------|--------------------|
@@ -60,49 +76,18 @@ The optional `route` export controls metadata, URLs, and rendering.
 Import `PageProps`, `PageRoute`, and navigation helpers from `virtual:ssg/router`.  
 If your app has a separate TypeScript project for browser code, add `nano-ssg/types` to its `compilerOptions.types`.
 
-## One page with several URLs
-
-Use `entries[].path` when your content already has final URLs. Each entry can supply its own metadata and parameters.
-
-```tsx
-import type { PageProps, PageRoute } from 'virtual:ssg/router';
-
-export const route = {
-  entries: [
-    { path: '/guides/install', metadata: { title: 'Install' } },
-    { path: '/reference/config', metadata: { title: 'Configuration' } },
-  ],
-} satisfies PageRoute;
-
-export const Page = ({ metadata = {} }: PageProps) => (
-  <main>
-    <h1>{metadata.title}</h1>
-  </main>
-);
-```
-
-Use `pattern` and `entries[].params` when your content has slugs. This example generates `/docs` and `/docs/setup`.  
-A trailing `?` marks an optional parameter.
-
-```ts
-import type { PageRoute } from 'virtual:ssg/router';
-
-export const route = {
-  pattern: '/docs/:slug?',
-  entries: [{ params: {} }, { params: { slug: 'setup' } }],
-} satisfies PageRoute;
-```
+Use `entries[].path` when the final URLs are already known. For URLs that share a pattern, set `pattern` and
+pass the segment values in `entries[].params`. A trailing `?` marks an optional segment, as in `/docs/:slug?`.
 
 ## Project files
 
 ```text
 vite.config.ts
-ssg.config.ts         Optional site and runtime settings
+nano-ssg.config.ts    Optional site and runtime settings
 src/                  Vite root in the quick start
   views/              Page components
   index.tsx           Optional shared layout
   index.html          Optional HTML template
-  content/excerpts.ts Optional custom excerpt function
 ```
 
 Export the layout as the default component from `index.tsx`. It receives `children` and the current `pathname`. A named
@@ -114,67 +99,116 @@ hydration. Omit the script for a static-only site.
 
 ## Navigation and rendering
 
-Use `Link` and `NavLink` with an `href`. An exact pathname match gives `NavLink` the attribute `aria-current="page"`.
+nano-ssg exports `Link` and `NavLink` from `virtual:ssg/router` for both React and Preact.
+
+```tsx
+import { Link, NavLink } from 'virtual:ssg/router';
+```
+
+Both components take an `href`. An exact pathname match gives `NavLink` the attribute `aria-current="page"`.
 Use `navigate(href)` in event handlers, `Redirect` for a component redirect, and `usePathname()` or `useSearch()` to
 read the current URL. The page receives `pathname`, `params`, and `metadata`. Use `routeFor(pathname)` for a lookup and
 `virtual:ssg/routes` for the full route table.
 
-Set `route.render` to `'shell'` for a page that renders in the browser. A custom browser entry can hydrate with
+Set `route.render` to `'client'` for a page that renders in the browser. A custom browser entry can hydrate with
 `<Router ssrPath={window.location.pathname} />` or mount an empty shell with `<Router />`. Advanced integrations can
-use `await preloadPage(window.location.pathname)` from `virtual:ssg/router` before hydrating a custom Preact entry. You can also
+use `await preloadPage(window.location.pathname)` from `virtual:ssg/router` before hydrating a custom Preact entry. You
+can also
 supply custom routes or rendering in `entry-server.tsx` beside the Vite config.
 
 ## Configuration
 
-Place `ssg.config.ts` beside `vite.config.ts`, or in the Vite root when there is no Vite config file. Options passed to
-`ssg()` override the matching top-level settings.
+Place `nano-ssg.config.ts` beside `vite.config.ts`, or in the Vite root when there is no Vite config file. Options
+passed to `ssg()` override the matching top-level settings.
 
 ```ts
 import type { SsgOptions } from 'nano-ssg';
 
 export default {
   site: { name: 'Example', url: 'https://example.com' },
-  publicEnv: ['PUBLIC_API_URL'],
+  locales: ['en', 'it'],
+  metadata: {
+    og_image: '/images/docs.webp',
+  },
 } satisfies SsgOptions;
 ```
 
-- `site` supplies metadata defaults and enables sitemap generation. Page metadata overrides site defaults. Entry
-  metadata overrides page metadata.
+- `site` supplies the public site URL and enables sitemap generation. Global `metadata` sets defaults.
+  Flat fields on `route` override those defaults, and fields in `entries` override page values.
+  Place the example image at `src/public/images/docs.webp` when using the Vite preset.
 - `publicEnv` lists environment variables that anyone can read as JSON at `/env` in development and preview. Each listed
-  variable must have a value. Production hosting must provide the endpoint if your app uses it. The previous option name
-  `env` remains supported.
-- `locales: ['en', 'it']` expands inferred routes and patterns for each language. An explicit localized entry must
-  include both the prefixed path and its locale. Give translations the same `metadata.contentId` for alternate links.
-  Set `route.locales: false` to keep a page unprefixed.
+  variable must have a value. Production hosting must provide the endpoint if your app uses it.
+- Global `locales` lists supported languages. Set a `route.locales` array to generate localized URLs for that page.
+  An explicit localized path must include its prefix and `route_locale`. Give translations the same `content_id` for
+  alternate links.
 - `redirects` accepts entries such as `{ from: '/old', to: '/new', status: 301 }`. Development and preview serve these
   redirects. The build records them in `routes.json` for your production server.
-- `route.metadata.llms.content: true` includes a prerendered page in `llms-index.json`. The default excerpt uses the
-  first main element or the rendered body. Set `excerpts: '/content/excerpts.ts'` to load a named
-  `excerpts({ route, html })` export relative to the Vite root. It returns an array of `{ title, href, text }` records.
-  A callback in the config also works.
+- `llms_links` adds links to `llms.txt`. Set `group` on each link to choose its section heading. Link titles and
+  descriptions default to the resolved page title and description.
 
-## Optional Vite preset
+## Localized page
+
+With the `nano-ssg.config.ts` above, add the following `src/views/docs/Setup.page.tsx`.
+The build writes `/en/docs/setup` and `/it/docs/installazione`. Both URLs use the same Open Graph image and appear
+in the root `llms.txt` under their own section headings.
+
+```tsx
+import type { PageProps, PageRoute } from 'virtual:ssg/router';
+
+export const route = {
+  content_id: 'docs-setup',
+  pattern: '/docs/:slug',
+  locales: ['en', 'it'],
+  entries: [
+    {
+      route_locale: 'en',
+      params: { slug: 'setup' },
+      title: 'Setup',
+      description: 'Set up nano-ssg.',
+      llms_links: [{ group: 'Documentation' }],
+    },
+    {
+      route_locale: 'it',
+      params: { slug: 'installazione' },
+      title: 'Installazione',
+      description: 'Configura nano-ssg.',
+      llms_links: [{ group: 'Documentazione' }],
+    },
+  ],
+} satisfies PageRoute;
+
+export const Page = ({ metadata = {} }: PageProps) => (
+  <main>
+    <h1>{metadata.title}</h1>
+    <p>{metadata.description}</p>
+  </main>
+);
+```
+
+Use `params.lang` to select translated strings from your app's dictionary when a page has more text. Use
+`resolve_metadata({ params })` on `route` to compute flat metadata fields for each generated URL.
+
+## Vite preset
 
 To use the shared preset, put `export { default } from 'nano-ssg/react';` in `vite.config.ts`. It sets the Vite root to
 `src`, writes to `dist`, loads environment files from the workspace root, and serves on port 3000 on all interfaces with
 all hostnames allowed. It enables Tailwind CSS, Brotli compression, and a bundle report at
 `.report/bundle.html` in the workspace root.
 
-For Preact, use `export { default } from 'nano-ssg/preact';` with the Preact dependencies listed above. Both presets insert the rendered HTML into the template during development and production builds. The React preset also enables React Compiler.
-
-When upgrading, replace `nano-ssg/config` with `nano-ssg/react` and `nano-ssg/config/preact` with `nano-ssg/preact`.
+For Preact, use `export { default } from 'nano-ssg/preact';` with the Preact dependencies listed above. Both presets
+insert the rendered HTML into the template during development and production builds. The React preset also enables React
+Compiler.
 
 ## Extend the Vite preset
 
-You can extend the default preset as you need:
+You can extend the exported plugin as you need:
 
 ```ts
-import preset from "nano-ssg/preact";
-import { mergeConfig } from "vite";
+import xyzPlugin from '@vitejs/xyz-plugin';
+import preset from 'nano-ssg/react';
+import { mergeConfig } from 'vite';
 
 export default mergeConfig(preset, {
-  root: import.meta.dirname,
-  base: "/nano-ux/",
-  build: { outDir: "dist" },
+  plugins: [xyzPlugin()],
 });
 ```

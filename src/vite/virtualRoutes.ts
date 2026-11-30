@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
-import type { Route, Site } from "../routing/routes.ts";
+import type { PageMetadata, Route, Site } from "../routing/routes.ts";
 import type { RuntimeOptions } from "../server/runtime.ts";
 
 const routesId = "virtual:ssg/routes";
@@ -9,6 +9,7 @@ export const entryId = "virtual:ssg/entry";
 type RoutePluginOptions = {
 	preact: boolean;
 	site?: Site;
+	metadata?: PageMetadata;
 	redirects?: RuntimeOptions["redirects"];
 	timestamp: string;
 	locales: string[];
@@ -93,8 +94,15 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 			}
 
 			if (id === `\0${routesId}`) {
-				const { locales, renderer, site, timestamp, redirects, preact } =
-					getOptions();
+				const {
+					locales,
+					renderer,
+					site,
+					metadata,
+					timestamp,
+					redirects,
+					preact,
+				} = getOptions();
 
 				const helper = fileURLToPath(
 					new URL(`../routing/routes.${extension}`, import.meta.url),
@@ -134,7 +142,7 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 					table = `
           const modules = import.meta.glob('/views/**/*.page.tsx', { eager: true });
           const options = Object.fromEntries(Object.entries(modules).map(([path, module]) => [path, module.route]));
-          const discovered = discoverRoutes({ pages: Object.keys(pages), options, locales, site, timestamp: ${JSON.stringify(timestamp)} });
+          const discovered = discoverRoutes({ pages: Object.keys(pages), options, locales, site, metadata: ${JSON.stringify(metadata)}, timestamp: ${JSON.stringify(timestamp)} });
           export const routes = finalizeRoutes({routes: discovered, locales, redirects: ${JSON.stringify(redirects ?? [])}});
         `;
 				}

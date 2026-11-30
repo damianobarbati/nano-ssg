@@ -14,6 +14,7 @@ type RuntimeInput = {
 	options: RuntimeOptions;
 	values: Record<string, string | undefined>;
 	base?: string;
+	homeLocales?: () => string[] | Promise<string[]>;
 };
 
 export const fotoneFlags = ({ locales, env }: RuntimeOptions) => {
@@ -90,6 +91,7 @@ export const runtimeMiddleware = ({
 	options,
 	values,
 	base = "/",
+	homeLocales,
 }: RuntimeInput) => {
 	const { locales = [], env = [], redirects = [] } = options;
 	const variables: [string, string][] = [];
@@ -109,10 +111,10 @@ export const runtimeMiddleware = ({
 	const payload = JSON.stringify(Object.fromEntries(variables));
 	const prefix = base === "./" ? "" : base.replace(/\/$/, "");
 
-	const middleware = (
+	const middleware = async (
 		request: IncomingMessage,
 		response: ServerResponse,
-		next: () => void,
+		next: (error?: unknown) => void,
 	) => {
 		const url = new URL(request.url ?? "/", "http://localhost");
 		const path = withinBase({ pathname: url.pathname, base });
@@ -124,9 +126,18 @@ export const runtimeMiddleware = ({
 
 		const envRequest = path === "/env" && env.length > 0;
 		const redirect = redirects.find(({ from }) => from === path);
-		const localeRequest = path === "/" && locales.length > 0;
+		let candidates: string[] = [];
 
-		if (!envRequest && !redirect && !localeRequest) {
+		if (path === "/" && !redirect && locales.length) {
+			try {
+				candidates = homeLocales ? await homeLocales() : locales;
+			} catch (error) {
+				next(error);
+				return;
+			}
+		}
+
+		if (!envRequest && !redirect && !candidates.length) {
 			next();
 			return;
 		}
@@ -156,7 +167,7 @@ export const runtimeMiddleware = ({
 
 		const locale = language({
 			header: request.headers["accept-language"],
-			locales,
+			locales: candidates,
 		});
 
 		const vary = response.getHeader("Vary");

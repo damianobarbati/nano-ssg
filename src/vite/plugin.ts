@@ -21,13 +21,15 @@ import {
 import {
 	finalizeRoutes,
 	findRoute,
+	localizedHomeLocales,
+	type PageMetadata,
 	type Route,
 	routeFile,
 	validateLocales,
 } from "../routing/routes.ts";
 
-import { defaultExcerpts } from "../server/excerpts.ts";
-import type { Excerpt, Rendered, Site } from "../server/files.ts";
+import type { Rendered, Site } from "../server/files.ts";
+import { imageDimensions } from "../server/imageDimensions.ts";
 import { enrichRobots, readRobots } from "../server/robots.ts";
 
 import {
@@ -45,14 +47,12 @@ type Entry = {
 	Layout?: ComponentType<{ pathname: string; children: ReactNode }>;
 	render: (route: Route, Layout?: Entry["Layout"]) => Awaitable<Rendered>;
 	routeRobots?: (route: Route) => Awaitable<Route["robots"]>;
-	excerpts?: (input: { route: Route; html: string }) => Awaitable<Excerpt[]>;
 };
 
 export type SsgOptions = RuntimeOptions & {
 	site?: Site;
 	publicEnv?: string[];
-	excerpts?: string | Entry["excerpts"];
-	rendererPlugins?: () => PluginOption[];
+	metadata?: PageMetadata;
 };
 
 const loadFiles = async (server: ViteDevServer) => {
@@ -71,34 +71,13 @@ const loadFiles = async (server: ViteDevServer) => {
 
 const htmlType = "text/html; charset=utf-8";
 
-type LoadEntryInput = Pick<SsgOptions, "excerpts"> & {
+type LoadEntryInput = {
 	server: ViteDevServer;
 	entry?: string;
 	runtime: RuntimeOptions;
 };
 
-const loadExcerpts = async (
-	server: ViteDevServer,
-	path: string,
-): Promise<NonNullable<Entry["excerpts"]>> => {
-	if (!path.startsWith("/") || path.startsWith("//"))
-		throw new Error(`Expected a Vite root-relative path for excerpts: ${path}`);
-
-	const module = await server.ssrLoadModule(path);
-	const result = module.excerpts;
-
-	if (typeof result !== "function")
-		throw new Error(`Missing excerpts export in ${path}`);
-
-	return result;
-};
-
-const loadEntry = async ({
-	server,
-	entry,
-	runtime,
-	excerpts,
-}: LoadEntryInput) => {
+const loadEntry = async ({ server, entry, runtime }: LoadEntryInput) => {
 	const project: Partial<Entry> = entry
 		? await server.ssrLoadModule(entry)
 		: {};
@@ -122,53 +101,13 @@ const loadEntry = async ({
 	const projectRoot = await server.ssrLoadModule("virtual:ssg/layout");
 	const Layout = projectRoot.Layout ?? app.Layout;
 
-	const configuredExcerpts =
-		typeof excerpts === "string"
-			? await loadExcerpts(server, excerpts)
-			: excerpts;
-
-	const result = {
-		...app,
-		routes,
-		routeRobots,
-		Layout,
-		excerpts:
-			configuredExcerpts ??
-			app.excerpts ??
-			(routes.some((route) => route.assistant) ? defaultExcerpts : undefined),
-	};
-
+	const result = { ...app, routes, routeRobots, Layout };
 	return result;
 };
 
 const renderPage = async ({ app, route }: { app: Entry; route: Route }) => {
 	const rendered = await app.render(route, app.Layout);
-	const result = route.render === "shell" ? { head: rendered.head } : rendered;
-	return result;
-};
-
-const assistantFile = async ({
-	app,
-	html = new Map<string, string>(),
-}: {
-	app: Entry;
-	html?: Map<string, string>;
-}) => {
-	const excerpts: Excerpt[] = [];
-
-	if (!app.excerpts) return;
-
-	for (const route of app.routes) {
-		if (!route.assistant || route.status || route.render === "shell") continue;
-
-		const text = html.get(route.pathname);
-		const body = text ?? (await renderPage({ app, route })).body ?? "";
-		const sections = await app.excerpts({ route, html: body });
-
-		excerpts.push(...sections);
-	}
-
-	const result = JSON.stringify(excerpts);
+	const result = route.render === "client" ? { head: rendered.head } : rendered;
 	return result;
 };
 
@@ -284,7 +223,27 @@ const readOptions = async (
 			"Remove the pages option. SSG discovers *.page.tsx files under views/ in the Vite root.",
 		);
 
-	const result = { ...options, runtime: { locales, env: names, redirects } };
+	const site = options.site;
+	const metadata = { ...file.metadata, ...overrides.metadata };
+
+	if (site && !metadata.og_image && config.publicDir) {
+		const logo = statSync(resolve(config.publicDir, "logo.png"), {
+			throwIfNoEntry: false,
+		});
+
+		if (logo?.isFile())
+			metadata.og_image = new URL(
+				"logo.png",
+				new URL(config.base, site.url),
+			).href;
+	}
+
+	const result = {
+		...options,
+		metadata,
+		runtime: { locales, env: names, redirects },
+	};
+
 	return result;
 };
 
@@ -294,6 +253,25 @@ const templatePath = (index: string) => {
 		: new URL("./template.html", import.meta.url);
 
 	return result;
+};
+
+const collectRendererPlugins = async (
+	options: PluginOption[],
+	ssgPlugins: Plugin[],
+) => {
+	const plugins: Plugin[] = [];
+
+	for (const option of options) {
+		const value = await option;
+
+		if (Array.isArray(value)) {
+			plugins.push(...(await collectRendererPlugins(value, ssgPlugins)));
+		} else if (value && !ssgPlugins.includes(value)) {
+			plugins.push(value);
+		}
+	}
+
+	return plugins;
 };
 
 export const createSsg = (
@@ -308,11 +286,18 @@ export const createSsg = (
 	let entry: string | undefined;
 	let publicDir = "";
 	let renderer: ViteDevServer;
+	let rendererPlugins: Plugin[] = [];
 
 	const plugin: Plugin = {
 		name: "ssg",
 		enforce: "post",
-		config(config, { command }) {
+		async config(config, { command }) {
+			if (command === "build")
+				rendererPlugins = await collectRendererPlugins(
+					config.plugins ?? [],
+					result,
+				);
+
 			rendererConfig = {
 				ssr: config.ssr,
 				environments: { ssr: config.environments?.ssr ?? {} },
@@ -349,11 +334,21 @@ export const createSsg = (
 			};
 		},
 		async configResolved(config) {
+			if (config.command === "build") {
+				const active = new Set(config.plugins);
+
+				rendererPlugins = rendererPlugins
+					.filter((plugin) => active.has(plugin))
+					.map((plugin) => ({ ...plugin, apply: undefined }));
+			}
+
 			const directory = config.configFile
 				? dirname(config.configFile)
 				: config.root;
 
-			const settingsPath = normalizePath(resolve(directory, "ssg.config.ts"));
+			const settingsPath = normalizePath(
+				resolve(directory, "nano-ssg.config.ts"),
+			);
 
 			indexPath = normalizePath(resolve(config.root, "index.html"));
 			options = await readOptions(config, settingsPath, overrides);
@@ -392,8 +387,8 @@ export const createSsg = (
 
 			const {
 				site,
+				metadata,
 				runtime: { locales, redirects },
-				rendererPlugins,
 			} = options;
 
 			renderer = await createServer({
@@ -429,10 +424,11 @@ export const createSsg = (
 						preact,
 						locales,
 						site,
+						metadata,
 						timestamp,
 						redirects,
 					})),
-					...(rendererPlugins ? rendererPlugins() : []),
+					...rendererPlugins,
 				],
 			});
 		},
@@ -441,19 +437,32 @@ export const createSsg = (
 				await renderer.close();
 		},
 		async configureServer(server) {
-			const { llmsIndexFile, renderDocument, siteFiles } =
-				await loadFiles(server);
+			const { renderDocument, siteFiles } = await loadFiles(server);
 
 			renderer = server;
 
-			const { runtime, excerpts, site } = options;
+			const { runtime, site } = options;
 			const { locales, env } = runtime;
 
 			const { base, mode, envDir } = server.config;
 			const values = loadEnv(mode, envDir, env);
 
 			server.middlewares.use(
-				runtimeMiddleware({ options: runtime, values, base }),
+				runtimeMiddleware({
+					options: runtime,
+					values,
+					base,
+					homeLocales: async () => {
+						const app = await loadEntry({ server, entry, runtime });
+
+						const result = localizedHomeLocales({
+							routes: app.routes,
+							locales,
+						});
+
+						return result;
+					},
+				}),
 			);
 
 			server.middlewares.use(async (request, response, next) => {
@@ -476,13 +485,12 @@ export const createSsg = (
 							"/sitemap.xml",
 							"/robots.txt",
 							"/llms.txt",
-							`/${llmsIndexFile}`,
 						].includes(path)
 					) {
 						const robots =
 							path === "/robots.txt" ? await readRobots(publicDir) : undefined;
 
-						const app = await loadEntry({ server, entry, runtime, excerpts });
+						const app = await loadEntry({ server, entry, runtime });
 
 						const files = siteFiles({
 							routes: app.routes,
@@ -504,12 +512,6 @@ export const createSsg = (
 								type: "text/plain",
 							};
 
-						if (path === `/${llmsIndexFile}`) {
-							const body = await assistantFile({ app });
-							if (body === undefined) return next();
-							file = { body, type: "application/json" };
-						}
-
 						if (!file || file.body === undefined) return next();
 
 						response.writeHead(200, {
@@ -523,7 +525,7 @@ export const createSsg = (
 					const pathname = htmlRequestPath({ request, pathname: path });
 					if (!pathname) return next();
 
-					const app = await loadEntry({ server, entry, runtime, excerpts });
+					const app = await loadEntry({ server, entry, runtime });
 					const route = findRoute({ pathname, routes: app.routes, locales });
 
 					if (
@@ -577,7 +579,19 @@ export const createSsg = (
 			};
 
 			server.middlewares.use(
-				runtimeMiddleware({ options: runtime, values, base }),
+				runtimeMiddleware({
+					options: runtime,
+					values,
+					base,
+					homeLocales: () => {
+						const result = localizedHomeLocales({
+							routes: manifest.routes,
+							locales,
+						});
+
+						return result;
+					},
+				}),
 			);
 
 			server.middlewares.use(async (request, response, next) => {
@@ -619,10 +633,9 @@ export const createSsg = (
 		generateBundle: {
 			order: "post",
 			async handler(_output, bundle) {
-				const { llmsIndexFile, renderDocument, siteFiles } =
-					await loadFiles(renderer);
+				const { renderDocument, siteFiles } = await loadFiles(renderer);
 
-				const { runtime, excerpts, site } = options;
+				const { runtime, site } = options;
 				const index = bundle["index.html"];
 
 				if (index?.type !== "asset")
@@ -632,10 +645,33 @@ export const createSsg = (
 				const server = renderer;
 				const { base } = this.environment.config;
 
-				const app = await loadEntry({ server, entry, runtime, excerpts });
-				const bodies = new Map<string, string>();
+				const app = await loadEntry({ server, entry, runtime });
+
+				const imageSizes = new Map<
+					string,
+					Awaited<ReturnType<typeof imageDimensions>>
+				>();
 
 				for (const route of app.routes) {
+					const graph = route.metadata?.openGraph;
+
+					if (site && publicDir && graph?.image) {
+						const image = graph.image;
+
+						if (!imageSizes.has(image))
+							imageSizes.set(
+								image,
+								await imageDimensions({
+									image,
+									siteUrl: site.url,
+									publicDir,
+									base,
+								}),
+							);
+
+						Object.assign(graph, imageSizes.get(image));
+					}
+
 					const rendered = await renderPage({ app, route });
 
 					const source = renderDocument({
@@ -645,9 +681,6 @@ export const createSsg = (
 						rendered,
 						site,
 					});
-
-					if (app.excerpts && route.assistant)
-						bodies.set(route.pathname, rendered.body ?? "");
 
 					if (route.pathname === "/" && !route.status) index.source = source;
 					else
@@ -659,7 +692,7 @@ export const createSsg = (
 				}
 
 				if (!app.routes.some((route) => route.pathname === "/")) {
-					const route: Route = { pathname: "/", params: {}, render: "shell" };
+					const route: Route = { pathname: "/", params: {}, render: "client" };
 
 					index.source = renderDocument({
 						template,
@@ -688,15 +721,6 @@ export const createSsg = (
 
 					this.emitFile({ type: "asset", fileName: "robots.txt", source });
 				}
-
-				const indexSource = await assistantFile({ app, html: bodies });
-
-				if (indexSource !== undefined)
-					this.emitFile({
-						type: "asset",
-						fileName: llmsIndexFile,
-						source: indexSource,
-					});
 			},
 		},
 	};
@@ -724,6 +748,7 @@ export const createSsg = (
 			locales: options.runtime.locales,
 			redirects: options.runtime.redirects,
 			site: options.site,
+			metadata: options.metadata,
 			timestamp,
 			renderer: () => renderer,
 		})),

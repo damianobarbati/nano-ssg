@@ -75,34 +75,26 @@ test("resolves site, page and entry metadata independently for each URL", () => 
 			url: "https://example.com",
 			name: "Example",
 			titleTemplate: "%s | Example",
-			metadata: {
-				social: {
-					card: "summary_large_image",
-					image: { url: "/cover.webp", alt: "Cover", width: 600 },
-				},
-			},
 		},
+		metadata: { og_image: "/cover.webp" },
 		options: {
 			[page]: {
-				metadata: {
-					title: "Guide",
-					description: "Getting started",
-					robots: { follow: false },
-					llms: { links: [{ group: "Guides" }], content: true },
-				},
+				title: "Guide",
+				description: "Getting started",
+				robots_follow: false,
+				llms_links: [{ group: "Guides" }],
 				pattern: "/guide/:slug?",
 				entries: [
 					{ params: {} },
 					{
 						params: { slug: "setup" },
-						metadata: {
-							title: "Setup",
-							robots: { crawl: false, index: false },
-							llms: { links: false },
-							social: { image: { url: "/setup.webp", alt: "Setup" } },
-							lastModified: "2026-10-01",
-							jsonLd: false,
-						},
+						title: "Setup",
+						robots_crawl: false,
+						robots_index: false,
+						llms_links: false,
+						og_image: "/setup.webp",
+						last_modified: "2026-10-01",
+						json_ld: false,
 					},
 				],
 			},
@@ -113,7 +105,6 @@ test("resolves site, page and entry metadata independently for each URL", () => 
 
 	assert.equal(overview.metadata?.lastModified, timestamp);
 	assert.deepEqual(overview.metadata?.llms, [{ group: "Guides" }]);
-	assert.equal(setup.assistant, true);
 	assert.equal(setup.robots, "disallow");
 	assert.equal(setup.metadata?.indexable, false);
 	assert.equal(setup.metadata?.follow, false);
@@ -121,11 +112,10 @@ test("resolves site, page and entry metadata independently for each URL", () => 
 	assert.equal(setup.metadata?.jsonLd, undefined);
 	assert.equal(setup.metadata?.documentTitle, "Setup | Example");
 	assert.equal(setup.metadata?.lastModified, "2026-10-01");
-	assert.equal(setup.metadata?.social?.card, "summary_large_image");
 
-	assert.deepEqual(setup.metadata?.social?.image, {
-		url: "https://example.com/setup.webp",
-		alt: "Setup",
+	assert.deepEqual(setup.metadata?.openGraph, {
+		type: "website",
+		image: "https://example.com/setup.webp",
 	});
 });
 
@@ -143,12 +133,16 @@ test("rejects ambiguous or incorrectly prefixed localized entries", () => {
 	};
 
 	assert.throws(
-		() => discover({ entries: [{ path: "/help" }] }),
+		() => discover({ locales: ["en", "it"], entries: [{ path: "/help" }] }),
 		/Specify locale/,
 	);
 
 	assert.throws(
-		() => discover({ entries: [{ path: "/en/help", locale: "it" }] }),
+		() =>
+			discover({
+				locales: ["en", "it"],
+				entries: [{ path: "/en/help", route_locale: "it" }],
+			}),
 		/Expected locale prefix/,
 	);
 
@@ -209,6 +203,14 @@ const checkRouteOutput = async (
 	await mkdir(join(root, "public"));
 
 	await writeFile(
+		join(root, "public/logo.png"),
+		Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7xkAAAAASUVORK5CYII=",
+			"base64",
+		),
+	);
+
+	await writeFile(
 		join(root, "public/robots.txt"),
 		"User-agent: *\nAllow: /\nDisallow: /en/account\nSitemap: https://example.com/other.xml\n",
 	);
@@ -227,22 +229,22 @@ const checkRouteOutput = async (
 
 	await writeFile(
 		join(root, "views/Home.page.tsx"),
-		'export const route = { metadata: {title: "Home"} }; export const Page = () => <h1>Home</h1>;',
+		'export const route = { title: "Home", locales: ["en", "it"] }; export const Page = () => <h1>Home</h1>;',
 	);
 
 	await writeFile(
 		join(root, "views/legal/Terms.page.tsx"),
-		'export const Page = () => <h1>Terms</h1>; export const route = { locales: false, metadata: { title: "Legal terms" } };',
+		'export const Page = () => <h1>Terms</h1>; export const route = { title: "Legal terms" };',
 	);
 
 	await writeFile(
 		join(root, "views/Account.page.tsx"),
-		'export const Page = () => <h1>Account</h1>; export const route = { metadata: { title: "Account", robots: {crawl: false} }, render: "shell" };',
+		'export const Page = () => <h1>Account</h1>; export const route = { title: "Account", locales: ["en", "it"], robots_crawl: false, render: "client" };',
 	);
 
 	await writeFile(
 		join(root, "views/NotFound.page.tsx"),
-		'export const Page = ({ params }) => <h1>{params.lang + " missing page"}</h1>;',
+		'export const route = { locales: ["en", "it"] }; export const Page = ({ params }) => <h1>{params.lang + " missing page"}</h1>;',
 	);
 
 	const store = join(root, "node_modules", "fixture-store");
@@ -269,20 +271,21 @@ const checkRouteOutput = async (
 		join(root, "views/Solution.page.tsx"),
 		`
     import { useValue } from "fixture-store";
-    export const Page = ({ params }) => <><meta name="twitter:title" content={params.slug} /><h1>{useValue(params.slug)}</h1></>;
+    export const Page = ({ params }) => <><meta name="twitter:title" content={params.slug} /><h1>{useValue(params.slug)}</h1><small>PRERENDER_PLUGIN_MARKER</small></>;
     export const Head = ({ params }) => <meta property="og:title" content={params.slug} />;
     export const route = {
+      locales: ['en', 'it'],
       entries: [
-        { locale: 'en', path: '/en/solution/enterprise/hiring', params: { slug: 'hiring' } },
-        { locale: 'en', path: '/en/solution/dating', params: { slug: 'dating' } },
-        { locale: 'it', path: '/it/soluzioni/incontri', params: { slug: 'incontri' } },
+        { route_locale: 'en', path: '/en/solution/enterprise/hiring', params: { slug: 'hiring' } },
+        { route_locale: 'en', path: '/en/solution/dating', params: { slug: 'dating' } },
+        { route_locale: 'it', path: '/it/soluzioni/incontri', params: { slug: 'incontri' } },
       ],
-      metadata: ({ params }) => ({
-        contentId: params.slug === 'hiring' ? 'hiring' : 'dating',
+      resolve_metadata: ({ params }) => ({
+        content_id: params.slug === 'hiring' ? 'hiring' : 'dating',
         title: params.slug,
         description: 'Solution',
-        jsonLd: { '@context': 'https://schema.org', '@type': 'WebPage', name: params.slug + ' </script>' },
-        llms: {content: true, links: params.lang === 'en' ? [{ group: 'Solutions' }] : []},
+        json_ld: { '@context': 'https://schema.org', '@type': 'WebPage', name: params.slug + ' </script>' },
+        llms_links: [{ group: params.lang === 'en' ? 'Solutions' : 'Soluzioni' }],
       }),
     };
   `,
@@ -304,9 +307,9 @@ const checkRouteOutput = async (
 	);
 
 	await writeFile(
-		join(directory, "ssg.config.ts"),
+		join(directory, "nano-ssg.config.ts"),
 		`import { runtime } from '../runtime.ts';
-     export default { locales: runtime.locales, publicEnv: runtime.env, site: { url: 'https://example.com', name: 'Example' }, excerpts: '/overridden.ts' };`,
+     export default { locales: runtime.locales, publicEnv: runtime.env, site: { url: 'https://example.com', name: 'Example' } };`,
 	);
 
 	const config: InlineConfig = {
@@ -318,11 +321,21 @@ const checkRouteOutput = async (
 		logLevel: "silent",
 		plugins: [
 			framework === "preact" ? preact() : react(),
-			ssg({
-				excerpts: ({ route, html }) => [
-					{ href: route.pathname, title: route.params.slug, text: html },
-				],
-			}),
+			{
+				name: "prerender-test-transform",
+				apply: "build",
+				transform(source, id) {
+					if (!id.endsWith("/Solution.page.tsx")) return;
+
+					const result = source.replace(
+						"PRERENDER_PLUGIN_MARKER",
+						"Transformed by Vite",
+					);
+
+					return result;
+				},
+			},
+			ssg(),
 		],
 	};
 
@@ -400,10 +413,6 @@ const checkRouteOutput = async (
 
 		if (framework === "react") assert.match(page, /@react-refresh/);
 
-		const index = await (await fetch(`${origin}/llms-index.json`)).json();
-
-		assert.equal(index.length, 3);
-
 		const missing = await fetch(`${origin}/it/soluzioni/hiring`);
 
 		assert.equal(missing.status, 404);
@@ -425,7 +434,7 @@ const checkRouteOutput = async (
 
 		await writeFile(
 			join(root, "views/legal/Terms.page.tsx"),
-			'export const Page = () => <h1>Terms</h1>; export const route = { locales: false, metadata: { title: "Updated terms" } };',
+			'export const Page = () => <h1>Terms</h1>; export const route = { title: "Updated terms" };',
 		);
 
 		let updated = "";
@@ -441,7 +450,7 @@ const checkRouteOutput = async (
 
 		await writeFile(
 			join(root, "views/About.page.tsx"),
-			"export const Page = () => <h1>About</h1>;",
+			'export const route = { locales: ["en"] }; export const Page = () => <h1>About</h1>;',
 		);
 
 		let added = await fetch(`${origin}/en/about`);
@@ -469,6 +478,16 @@ const checkRouteOutput = async (
 		"utf8",
 	);
 
+	assert.match(
+		italian,
+		/property="og:image" content="https:\/\/example\.com\/logo\.png"/,
+	);
+
+	assert.match(italian, /property="og:image:alt" content="incontri"/);
+	assert.match(italian, /property="og:image:width" content="1"/);
+	assert.match(italian, /property="og:image:height" content="1"/);
+	assert.match(italian, /<small>Transformed by Vite<\/small>/);
+	assert.doesNotMatch(italian, /twitter:image|twitter:card/);
 	assert.doesNotMatch(italian, /<!--ssg-head-(?:start|end)-->/);
 
 	const script = jsonLdScript.exec(italian.split("</head>")[0]);
@@ -521,14 +540,13 @@ const checkRouteOutput = async (
 		/## Solutions/,
 	);
 
-	const index = JSON.parse(
-		await readFile(join(root, "dist/llms-index.json"), "utf8"),
+	assert.match(
+		await readFile(join(root, "dist/llms.txt"), "utf8"),
+		/## Soluzioni[\s\S]*incontri/,
 	);
 
-	assert.deepEqual(index[2], {
-		href: "/it/soluzioni/incontri",
-		title: "incontri",
-		text: "<h1>incontri</h1>",
+	await assert.rejects(readFile(join(root, "dist/llms-index.json")), {
+		code: "ENOENT",
 	});
 
 	const robots = await readFile(join(root, "dist/robots.txt"), "utf8");
@@ -606,8 +624,18 @@ test("uses built-in rendering and supports optional project overrides", async (c
 		`
     import { NavLink } from "virtual:ssg/router";
     export const Page = () => <><header><NavLink href="/about">About</NavLink><NavLink href="/">Menu</NavLink></header><main>About us</main><span className="block trim-ex">${supportText}</span></>;
-    export const route = { metadata: { title: 'About', llms: { content: true } } };
+    export const route = { title: 'About' };
   `,
+	);
+
+	await writeFile(
+		join(root, "views/Home.page.tsx"),
+		"export const Page = () => <h1>Unlocalized home</h1>;",
+	);
+
+	await writeFile(
+		join(root, "nano-ssg.config.ts"),
+		'export default { locales: ["en", "it"] };',
 	);
 
 	const config: InlineConfig = {
@@ -635,6 +663,15 @@ test("uses built-in rendering and supports optional project overrides", async (c
 
 		const { port } = server.httpServer.address() as AddressInfo;
 		const origin = `http://127.0.0.1:${port}`;
+
+		const home = await fetch(`${origin}/`, {
+			headers: { "Accept-Language": "it" },
+			redirect: "manual",
+		});
+
+		assert.equal(home.status, 200);
+		assert.match(await home.text(), /<h1>Unlocalized home<\/h1>/);
+
 		const html = await (await fetch(`${origin}/about`)).text();
 
 		assert.ok(html.includes(supportMarkup));
@@ -654,6 +691,26 @@ test("uses built-in rendering and supports optional project overrides", async (c
 
 	await build({ ...config, plugins: [ssg()] });
 
+	const built = await preview({
+		...config,
+		plugins: [ssg()],
+		preview: { host: "127.0.0.1", port: 0 },
+	});
+
+	try {
+		const { port } = built.httpServer.address() as AddressInfo;
+
+		const home = await fetch(`http://127.0.0.1:${port}/`, {
+			headers: { "Accept-Language": "it" },
+			redirect: "manual",
+		});
+
+		assert.equal(home.status, 200);
+		assert.match(await home.text(), /<h1>Unlocalized home<\/h1>/);
+	} finally {
+		await built.close();
+	}
+
 	const about = await readFile(join(root, "dist/about.html"), "utf8");
 
 	assert.ok(about.includes(supportMarkup));
@@ -662,14 +719,6 @@ test("uses built-in rendering and supports optional project overrides", async (c
 		about,
 		/<a[^>]*aria-current="page"[^>]*>About<\/a\s*><a\s+href="\/"\s*>Menu<\/a\s*>/,
 	);
-
-	const index = JSON.parse(
-		await readFile(join(root, "dist/llms-index.json"), "utf8"),
-	);
-
-	assert.deepEqual(index, [
-		{ title: "About", href: "/about", text: "About us" },
-	]);
 
 	await writeFile(
 		join(root, "entry-server.tsx"),
@@ -688,31 +737,11 @@ test("uses built-in rendering and supports optional project overrides", async (c
 		"export const Layout = ({children}) => <article>{children}</article>;",
 	);
 
-	await writeFile(
-		join(root, "text.ts"),
-		'export const excerpts = () => [{ title: "Custom", text: "Excerpt", href: "/about" }];',
-	);
-
-	await writeFile(
-		join(root, "ssg.config.ts"),
-		"import { excerpts } from './text.ts'; export default { excerpts };",
-	);
-
 	await build({ ...config, plugins: [ssg()] });
 
 	assert.match(
 		await readFile(join(root, "dist/about.html"), "utf8"),
 		/<article><header>/,
-	);
-
-	assert.deepEqual(
-		JSON.parse(await readFile(join(root, "dist/llms-index.json"), "utf8")),
-		[{ title: "Custom", text: "Excerpt", href: "/about" }],
-	);
-
-	await assert.rejects(
-		build({ ...config, plugins: [ssg({ excerpts: "/index.tsx" })] }),
-		/Missing excerpts export in \/index\.tsx/,
 	);
 
 	const rootComponent =
@@ -748,10 +777,10 @@ test("uses built-in rendering and supports optional project overrides", async (c
 		/Expected a default export or a named Layout export in \/index\.tsx/,
 	);
 
-	await writeFile(join(root, "ssg.config.ts"), "{");
+	await writeFile(join(root, "nano-ssg.config.ts"), "{");
 
 	await assert.rejects(
 		build({ ...config, plugins: [ssg()] }),
-		/Cannot read .*ssg\.config\.ts/,
+		/Cannot read .*nano-ssg\.config\.ts/,
 	);
 });

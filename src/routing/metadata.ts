@@ -1,16 +1,13 @@
 import type { Metadata, PageMetadata, Route, Site } from "./routes.ts";
 
-export const mergeMetadata = (
-	base: PageMetadata,
-	override: PageMetadata,
-): PageMetadata => {
-	const result = { ...base, ...override };
+export const textDirection = (language: string | undefined) => {
+	if (!language) return;
 
-	if (override.robots) result.robots = { ...base.robots, ...override.robots };
-
-	if (override.llms) result.llms = { ...base.llms, ...override.llms };
-
-	if (override.social) result.social = { ...base.social, ...override.social };
+	const result =
+		/^(ar|dv|fa|he|ku-Arab|ps|sd|ug|ur|yi)(-|$)/i.test(language) ||
+		/-(Arab|Hebr|Nkoo|Adlm|Rohg|Thaa)(-|$)/i.test(language)
+			? "rtl"
+			: "ltr";
 
 	return result;
 };
@@ -21,44 +18,42 @@ export const resolveMetadata = (
 	timestamp: string,
 	site?: Site,
 ): Metadata => {
-	const { title, description, robots = {}, llms = {} } = input;
+	const { title, description } = input;
 
 	const indexable =
-		!route.status && route.render !== "shell" && robots.index !== false;
+		!route.status && route.render !== "client" && input.robots_index !== false;
 
 	const canonical = site
 		? new URL(input.canonical ?? route.pathname, site.url).href
 		: input.canonical;
 
-	const language = input.locale ?? route.locale ?? site?.locale;
+	const language = input.language ?? route.locale ?? site?.locale;
 
 	const result: Metadata = {
 		title,
 		description,
 		canonical,
 		indexable,
-		follow: robots.follow,
+		follow: input.robots_follow,
 		sitemap: input.sitemap,
-		llms: llms.links || [],
-		lastModified: input.lastModified ?? timestamp,
+		llms: input.llms_links || [],
+		lastModified: input.last_modified ?? timestamp,
 		language,
-		direction:
-			input.direction ??
-			(language && /^(ar|he|ur|fa)(-|$)/i.test(language) ? "rtl" : undefined),
-		contentId: input.contentId,
+		direction: input.direction ?? textDirection(language),
+		contentId: input.content_id,
 	};
 
 	if (title && site?.titleTemplate)
 		result.documentTitle = site.titleTemplate.replace("%s", () => title);
 
-	if (input.jsonLd) result.jsonLd = input.jsonLd;
+	if (input.json_ld) result.jsonLd = input.json_ld;
 	else if (
-		input.jsonLd !== false &&
+		input.json_ld !== false &&
 		site &&
 		title &&
 		canonical &&
 		!route.status &&
-		route.render !== "shell"
+		route.render !== "client"
 	) {
 		result.jsonLd = {
 			"@context": "https://schema.org",
@@ -72,19 +67,15 @@ export const resolveMetadata = (
 		if (language) result.jsonLd.inLanguage = language;
 	}
 
-	if (site && title && input.social !== false) {
-		const social = input.social ?? {};
-		const image = social.image;
+	if (site || title || description || input.og_type || input.og_image) {
+		const image = input.og_image;
 
-		result.social = {
-			title: social.title ?? title,
-			description: social.description ?? description,
-			type: social.type ?? "website",
-			card: social.card ?? "summary",
-			image: image && { ...image, url: new URL(image.url, site.url).href },
+		result.openGraph = {
+			type: input.og_type ?? "website",
+			image: image && site ? new URL(image, site.url).href : image,
 		};
 
-		result.siteName = site.name;
+		result.siteName = site?.name;
 	}
 
 	return result;
@@ -106,7 +97,7 @@ export const canonical = ({ route, site }: { route: Route; site: Site }) => {
 
 export const isIndexable = (route: Route) =>
 	!route.status &&
-	route.render !== "shell" &&
+	route.render !== "client" &&
 	route.metadata?.indexable !== false;
 
 export const isCanonical = ({ route, site }: { route: Route; site: Site }) =>
