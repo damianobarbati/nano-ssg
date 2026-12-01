@@ -31,6 +31,7 @@ import {
 import type { Rendered, Site } from "../server/files.ts";
 import { imageDimensions } from "../server/imageDimensions.ts";
 import { htmlToMarkdown } from "../server/markdown.ts";
+import { rangeMiddleware } from "../server/rangeMiddleware.ts";
 import { enrichRobots, readRobots } from "../server/robots.ts";
 
 import {
@@ -512,6 +513,15 @@ export const createSsg = (
 
 			const { base, mode, envDir } = server.config;
 			const values = loadEnv(mode, envDir, env);
+
+			server.middlewares.use(
+				rangeMiddleware({
+					base,
+					root: server.config.root,
+					publicDir: server.config.publicDir,
+					headers: server.config.server.headers,
+				}),
+			);
 
 			server.middlewares.use(
 				runtimeMiddleware({

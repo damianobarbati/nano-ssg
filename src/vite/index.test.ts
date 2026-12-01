@@ -9,6 +9,7 @@ import react from "@vitejs/plugin-react";
 import { build, createServer, type InlineConfig, preview } from "vite";
 import { discoverRoutes, validateRoutes } from "../routing/routes.ts";
 import { htmlToMarkdown } from "../server/markdown.ts";
+import { parseRange } from "../server/range.ts";
 import { enrichRobots } from "../server/robots.ts";
 import { fotoneFlags } from "../server/runtime.ts";
 import { ssg } from "./index.ts";
@@ -210,6 +211,37 @@ test("resolves llms content groups from llms_content or llms_links", () => {
 	assert.equal(explicit[0].metadata?.llmsContent?.title, "Guide");
 
 	assert.throws(() => discover({ llms_content: {} }), /Missing llms group/);
+});
+
+test("parses byte ranges for partial asset responses", () => {
+	const size = 100;
+
+	assert.deepEqual(parseRange({ header: "bytes=0-9", size }), {
+		start: 0,
+		end: 9,
+	});
+
+	assert.deepEqual(parseRange({ header: "bytes=10-", size }), {
+		start: 10,
+		end: 99,
+	});
+
+	assert.deepEqual(parseRange({ header: "bytes=-10", size }), {
+		start: 90,
+		end: 99,
+	});
+
+	assert.deepEqual(parseRange({ header: "bytes=-500", size }), {
+		start: 0,
+		end: 99,
+	});
+
+	assert.equal(parseRange({ header: "bytes=200-300", size }), "invalid");
+	assert.equal(parseRange({ header: "bytes=0-9,20-29", size }), "ignore");
+	assert.equal(parseRange({ header: "items=0-9", size }), "ignore");
+	assert.equal(parseRange({ header: "bytes=-", size }), "ignore");
+	assert.equal(parseRange({ header: undefined, size }), "ignore");
+	assert.equal(parseRange({ header: "bytes=0-9", size: 0 }), "invalid");
 });
 
 test("converts rendered html to markdown", () => {
@@ -416,6 +448,54 @@ const checkRouteOutput = async (
 
 		assert.equal(robots.status, 200);
 		devRobots = await robots.text();
+
+		const logo = await readFile(join(root, "public/logo.png"));
+
+		const partial = await fetch(`${origin}/logo.png`, {
+			headers: { Range: "bytes=0-5" },
+		});
+
+		assert.equal(partial.status, 206);
+		assert.equal(partial.headers.get("Accept-Ranges"), "bytes");
+
+		assert.equal(
+			partial.headers.get("Content-Range"),
+			`bytes 0-5/${logo.length}`,
+		);
+
+		assert.deepEqual(
+			Buffer.from(await partial.arrayBuffer()),
+			logo.subarray(0, 6),
+		);
+
+		const suffix = await fetch(`${origin}/logo.png`, {
+			headers: { Range: "bytes=-4" },
+		});
+
+		assert.equal(suffix.status, 206);
+
+		assert.equal(
+			suffix.headers.get("Content-Range"),
+			`bytes ${logo.length - 4}-${logo.length - 1}/${logo.length}`,
+		);
+
+		assert.deepEqual(
+			Buffer.from(await suffix.arrayBuffer()),
+			logo.subarray(logo.length - 4),
+		);
+
+		const unsatisfiable = await fetch(`${origin}/logo.png`, {
+			headers: { Range: "bytes=99999-" },
+		});
+
+		assert.equal(unsatisfiable.status, 416);
+
+		assert.equal(
+			unsatisfiable.headers.get("Content-Range"),
+			`bytes */${logo.length}`,
+		);
+
+		assert.equal((await fetch(`${origin}/logo.png`)).status, 200);
 
 		const llmsFull = await fetch(`${origin}/llms-full.txt`);
 
