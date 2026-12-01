@@ -11,6 +11,13 @@ type LlmLink = {
 	description?: string;
 };
 
+type LlmContent = {
+	group?: string;
+	anchor?: string;
+	title?: string;
+	description?: string;
+};
+
 export type PageMetadata = {
 	title?: string;
 	description?: string;
@@ -28,6 +35,7 @@ export type PageMetadata = {
 	direction?: "ltr" | "rtl";
 	content_id?: string;
 	llms_links?: false | LlmLink[];
+	llms_content?: false | LlmContent;
 };
 
 export type Site = {
@@ -60,6 +68,12 @@ export type Metadata = {
 		title?: string;
 		description?: string;
 	}[];
+	llmsContent?: {
+		group: string;
+		anchor?: string;
+		title?: string;
+		description?: string;
+	};
 };
 
 export type Route = {

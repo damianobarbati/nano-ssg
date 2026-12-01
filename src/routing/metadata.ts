@@ -12,6 +12,34 @@ export const textDirection = (language: string | undefined) => {
 	return result;
 };
 
+const resolveLlmContent = (
+	route: Route,
+	input: PageMetadata,
+): Metadata["llmsContent"] => {
+	const content = input.llms_content;
+	if (!content) return;
+
+	const links = input.llms_links || [];
+	const group = content.group ?? links[0]?.group;
+
+	if (!group)
+		throw new Error(
+			`Missing llms group for ${route.pathname}. Set group on llms_content or llms_links.`,
+		);
+
+	const fallback = links[0];
+
+	const result: NonNullable<Metadata["llmsContent"]> = {
+		group,
+		anchor: content.anchor ?? fallback?.anchor,
+		title: content.title ?? fallback?.title ?? input.title,
+		description:
+			content.description ?? fallback?.description ?? input.description,
+	};
+
+	return result;
+};
+
 export const resolveMetadata = (
 	route: Route,
 	input: PageMetadata,
@@ -29,6 +57,8 @@ export const resolveMetadata = (
 
 	const language = input.language ?? route.locale ?? site?.locale;
 
+	const llmsContent = resolveLlmContent(route, input);
+
 	const result: Metadata = {
 		title,
 		description,
@@ -38,6 +68,7 @@ export const resolveMetadata = (
 		follow: input.robots_follow,
 		sitemap: input.sitemap,
 		llms: input.llms_links || [],
+		llmsContent,
 		lastModified: input.last_modified ?? timestamp,
 		language,
 		direction: input.direction ?? textDirection(language),

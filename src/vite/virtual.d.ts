@@ -12,12 +12,19 @@ declare module "virtual:ssg/routes" {
 	export type PageRoute = import("../routing/routes.ts").PageRoute;
 	type Component = import("react").ComponentType<PageProps>;
 
+	type LlmContent = (props: PageProps) => string | Promise<string>;
+
 	export const site: import("../routing/routes.ts").Site | undefined;
 	export const routes: Route[];
 
 	export const pages: Record<
 		string,
-		() => Promise<{ Page: Component; Head?: Component; route?: PageRoute }>
+		() => Promise<{
+			Page: Component;
+			Head?: Component;
+			LlmContent?: LlmContent;
+			route?: PageRoute;
+		}>
 	>;
 
 	export const routeFor: (pathname: string) => Route | undefined;

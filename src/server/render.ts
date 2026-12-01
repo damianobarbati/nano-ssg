@@ -17,7 +17,7 @@ export const render = async (
 	if (!route.page) return { body: "<main><h1>Page not found</h1></main>" };
 
 	const module = await pages[route.page]();
-	const { Page, Head } = module;
+	const { Page, Head, LlmContent } = module;
 
 	const props = {
 		pathname: route.pathname,
@@ -51,5 +51,7 @@ export const render = async (
 	});
 
 	const rendered = await renderBody(routed);
-	return { head, ...rendered };
+
+	const llmsContent = LlmContent ? await LlmContent(props) : undefined;
+	return { head, ...rendered, llmsContent };
 };

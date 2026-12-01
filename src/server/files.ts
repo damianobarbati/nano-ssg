@@ -20,6 +20,7 @@ export type Rendered = {
 	head?: string;
 	pageHead?: string;
 	hydratedHead?: string;
+	llmsContent?: string;
 };
 
 type StaticFile = { body: string; type: string };
@@ -198,6 +199,62 @@ const llms = ({ routes, site }: { routes: Route[]; site: Site }) => {
 	return result;
 };
 
+export const llmsFull = ({
+	routes,
+	site,
+	content,
+}: {
+	routes: Route[];
+	site: Site;
+	content: Map<string, string>;
+}) => {
+	const groups = new Map<string, string[]>();
+
+	for (const route of routes) {
+		const llmsContent = route.metadata?.llmsContent;
+		if (!llmsContent) continue;
+
+		const body = content.get(route.pathname);
+		if (!body) continue;
+
+		const section = groups.get(llmsContent.group) ?? [];
+		const url = new URL(canonical({ route, site }));
+
+		if (llmsContent.anchor) url.hash = llmsContent.anchor;
+
+		const title = llmsContent.title ?? route.metadata?.title ?? route.pathname;
+
+		section.push(
+			[
+				`### [${markdown(title)}](<${url.href}>)`,
+				...(llmsContent.description
+					? ["", markdown(llmsContent.description)]
+					: []),
+				"",
+				body,
+			].join("\n"),
+		);
+
+		groups.set(llmsContent.group, section);
+	}
+
+	if (!groups.size) return;
+
+	const result = [
+		`# ${markdown(site.name)}`,
+		...(site.summary ? ["", `> ${markdown(site.summary)}`] : []),
+		...Array.from(groups, ([group, pages]) => [
+			"",
+			`## ${markdown(group)}`,
+			"",
+			pages.join("\n\n"),
+		]).flat(),
+		"",
+	].join("\n");
+
+	return result;
+};
+
 export const manifestFile = ({
 	routes,
 	runtime,
@@ -226,11 +283,13 @@ export const siteFiles = ({
 	site,
 	runtime,
 	base,
+	content,
 }: {
 	routes: Route[];
 	site?: Site;
 	runtime: RuntimeOptions;
 	base: string;
+	content?: Map<string, string>;
 }) => {
 	const files: Record<string, StaticFile> = {
 		"routes.json": {
@@ -248,6 +307,11 @@ export const siteFiles = ({
 
 	const links = llms({ routes, site });
 	if (links) files["llms.txt"] = { body: links, type: "text/plain" };
+
+	if (content?.size) {
+		const full = llmsFull({ routes, site, content });
+		if (full) files["llms-full.txt"] = { body: full, type: "text/plain" };
+	}
 
 	return files;
 };

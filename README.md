@@ -145,6 +145,15 @@ export default {
   redirects. The build records them in `routes.json` for your production server.
 - `llms_links` adds links to `llms.txt`. Set `group` on each link to choose its section heading. Link titles and
   descriptions default to the resolved page title and description.
+- `llms_content` adds the page text to `llms-full.txt` so AI assistants can read the content. Set `group` on the page
+  or on its first `llms_links` entry. The build extracts the text from the rendered HTML. `llms_links` and
+  `llms_content` are independent. `llms-full.txt` exists only when at least one page sets `llms_content`.
+
+To control the extracted text, export `LlmContent` from the page file. It receives the page props and returns Markdown:
+
+```tsx
+export const LlmContent = ({ metadata }: PageProps) => `# ${metadata?.title}\n\nInstall the library with npm.`;
+```
 
 ## Localized page
 

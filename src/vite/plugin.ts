@@ -30,6 +30,7 @@ import {
 
 import type { Rendered, Site } from "../server/files.ts";
 import { imageDimensions } from "../server/imageDimensions.ts";
+import { htmlToMarkdown } from "../server/markdown.ts";
 import { enrichRobots, readRobots } from "../server/robots.ts";
 
 import {
@@ -110,6 +111,31 @@ const renderPage = async ({ app, route }: { app: Entry; route: Route }) => {
 	const rendered = await app.render(route, app.Layout);
 	const result = route.render === "client" ? { head: rendered.head } : rendered;
 	return result;
+};
+
+const llmsMarkdown = async ({ rendered }: { rendered: Rendered }) => {
+	if (rendered.llmsContent) return rendered.llmsContent;
+
+	if (!rendered.body) return "";
+
+	const result = htmlToMarkdown(rendered.body);
+	return result;
+};
+
+const llmsContent = async ({ app, path }: { app: Entry; path: string }) => {
+	const content = new Map<string, string>();
+
+	if (path !== "/llms-full.txt") return content;
+
+	for (const route of app.routes) {
+		if (!route.metadata?.llmsContent) continue;
+
+		const rendered = await renderPage({ app, route });
+
+		content.set(route.pathname, await llmsMarkdown({ rendered }));
+	}
+
+	return content;
 };
 
 const robotsFile = async ({
@@ -525,6 +551,7 @@ export const createSsg = (
 							"/sitemap.xml",
 							"/robots.txt",
 							"/llms.txt",
+							"/llms-full.txt",
 						].includes(path)
 					) {
 						const robots =
@@ -532,11 +559,17 @@ export const createSsg = (
 
 						const app = await loadEntry({ server, entry, runtime });
 
+						const content = await llmsContent({
+							app,
+							path,
+						});
+
 						const files = siteFiles({
 							routes: app.routes,
 							site,
 							runtime,
 							base,
+							content,
 						});
 
 						let file = files[path.slice(1)];
@@ -692,6 +725,8 @@ export const createSsg = (
 					Awaited<ReturnType<typeof imageDimensions>>
 				>();
 
+				const content = new Map<string, string>();
+
 				for (const route of app.routes) {
 					const graph = route.metadata?.openGraph;
 
@@ -713,6 +748,9 @@ export const createSsg = (
 					}
 
 					const rendered = await renderPage({ app, route });
+
+					if (route.metadata?.llmsContent)
+						content.set(route.pathname, await llmsMarkdown({ rendered }));
 
 					const source = renderDocument({
 						template,
@@ -743,7 +781,13 @@ export const createSsg = (
 					});
 				}
 
-				const files = siteFiles({ routes: app.routes, site, runtime, base });
+				const files = siteFiles({
+					routes: app.routes,
+					site,
+					runtime,
+					base,
+					content,
+				});
 
 				for (const [fileName, { body }] of Object.entries(files)) {
 					this.emitFile({ type: "asset", fileName, source: body });

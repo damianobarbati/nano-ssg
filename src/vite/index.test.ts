@@ -8,6 +8,7 @@ import preact from "@preact/preset-vite";
 import react from "@vitejs/plugin-react";
 import { build, createServer, type InlineConfig, preview } from "vite";
 import { discoverRoutes, validateRoutes } from "../routing/routes.ts";
+import { htmlToMarkdown } from "../server/markdown.ts";
 import { enrichRobots } from "../server/robots.ts";
 import { fotoneFlags } from "../server/runtime.ts";
 import { ssg } from "./index.ts";
@@ -188,6 +189,53 @@ test("enriches crawler groups while preserving existing blocks", () => {
 	);
 });
 
+test("resolves llms content groups from llms_content or llms_links", () => {
+	const page = "/views/Docs.page.tsx";
+
+	const discover = (route: import("../routing/routes.ts").PageRoute) =>
+		discoverRoutes({ pages: [page], options: { [page]: route }, locales: [] });
+
+	const inherited = discover({
+		llms_links: [{ group: "Docs" }],
+		llms_content: {},
+	});
+
+	assert.equal(inherited[0].metadata?.llmsContent?.group, "Docs");
+
+	const explicit = discover({
+		llms_content: { group: "Guides", title: "Guide" },
+	});
+
+	assert.equal(explicit[0].metadata?.llmsContent?.group, "Guides");
+	assert.equal(explicit[0].metadata?.llmsContent?.title, "Guide");
+
+	assert.throws(() => discover({ llms_content: {} }), /Missing llms group/);
+});
+
+test("converts rendered html to markdown", () => {
+	const html = [
+		'<nav><a href="/">Home</a></nav>',
+		"<main>",
+		"<h1>Setup</h1>",
+		"<p>Install the <strong>library</strong> with <code>npm i</code>.</p>",
+		"<ul><li>Fast</li><li>Small</li></ul>",
+		"<pre><code>const a = 1;</code></pre>",
+		'<a href="/docs">Docs</a>',
+		"</main>",
+		"<footer>Copyright</footer>",
+	].join("");
+
+	const result = htmlToMarkdown(html);
+
+	assert.match(result, /^# Setup/m);
+	assert.match(result, /\*\*library\*\*/);
+	assert.match(result, /`npm i`/);
+	assert.match(result, /- Fast\n- Small/);
+	assert.match(result, /```\nconst a = 1;\n```/);
+	assert.match(result, /\[Docs\]\(\/docs\)/);
+	assert.doesNotMatch(result, /Home|Copyright/);
+});
+
 const checkRouteOutput = async (
 	context: TestContext,
 	framework: "react" | "preact",
@@ -289,6 +337,7 @@ const checkRouteOutput = async (
         description: 'Solution',
         json_ld: { '@context': 'https://schema.org', '@type': 'WebPage', name: params.slug + ' </script>' },
         llms_links: [{ group: params.lang === 'en' ? 'Solutions' : 'Soluzioni' }],
+        llms_content: params.lang === 'en' ? { group: 'Solutions' } : false,
       }),
     };
   `,
@@ -367,6 +416,11 @@ const checkRouteOutput = async (
 
 		assert.equal(robots.status, 200);
 		devRobots = await robots.text();
+
+		const llmsFull = await fetch(`${origin}/llms-full.txt`);
+
+		assert.equal(llmsFull.status, 200);
+		assert.match(await llmsFull.text(), /## Solutions[\s\S]*### \[hiring\]/);
 
 		const redirect = await fetch(`${origin}/?ref=a%20b`, {
 			headers: { "Accept-Language": "en;q=0.2, it-IT;q=0.8" },
@@ -547,6 +601,12 @@ const checkRouteOutput = async (
 		await readFile(join(root, "dist/llms.txt"), "utf8"),
 		/## Soluzioni[\s\S]*incontri/,
 	);
+
+	const llmsFull = await readFile(join(root, "dist/llms-full.txt"), "utf8");
+
+	assert.match(llmsFull, /## Solutions[\s\S]*### \[hiring\]/);
+	assert.match(llmsFull, /Transformed by Vite/);
+	assert.doesNotMatch(llmsFull, /## Soluzioni/);
 
 	await assert.rejects(readFile(join(root, "dist/llms-index.json")), {
 		code: "ENOENT",
