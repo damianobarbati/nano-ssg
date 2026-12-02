@@ -63,7 +63,7 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "oxlint": "^1.95.0",
+    "oxlint": "^1.96.0",
     "oxlint-better": "^1.0.8",
     "preact": "^11.2.0",
     "react": "^19.3.1",
@@ -71,7 +71,7 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
   },
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.25.1",
   "peerDependenciesMeta": {
     "react": {
       "optional": true
