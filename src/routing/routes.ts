@@ -1,4 +1,5 @@
 import { resolveMetadata } from "./metadata.ts";
+import { matchRedirect } from "./redirects.ts";
 export type Params = Record<string, string>;
 
 type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
@@ -444,10 +445,12 @@ export const finalizeRoutes = ({
 }: {
 	routes: Route[];
 	locales: string[];
-	redirects?: { from: string }[];
+	redirects?: { source: string }[];
 }) => {
-	const redirectPaths = new Set(redirects?.map(({ from }) => from));
-	const routes = input.filter(({ pathname }) => !redirectPaths.has(pathname));
+	const routes = input.filter(
+		({ pathname }) =>
+			!redirects?.some(({ source }) => matchRedirect({ source, pathname })),
+	);
 
 	if (!routes.some((route) => route.status === 404)) {
 		routes.push({ pathname: "/404", status: 404, params: {} });

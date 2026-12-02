@@ -7,7 +7,13 @@ import { setTimeout } from "node:timers/promises";
 import preact from "@preact/preset-vite";
 import react from "@vitejs/plugin-react";
 import { build, createServer, type InlineConfig, preview } from "vite";
-import { discoverRoutes, validateRoutes } from "../routing/routes.ts";
+
+import {
+	discoverRoutes,
+	finalizeRoutes,
+	validateRoutes,
+} from "../routing/routes.ts";
+
 import { htmlToMarkdown } from "../server/markdown.ts";
 import { parseRange } from "../server/range.ts";
 import { enrichRobots } from "../server/robots.ts";
@@ -377,6 +383,11 @@ const checkRouteOutput = async (
 
 	const runtime = { locales: ["en", "it"], env: ["SSG_PUBLIC_KEY"] };
 
+	const redirects = [
+		{ source: "/docs", destination: "/exact", status: 301 },
+		{ source: "/docs/:path*", destination: "/en/docs/:path" },
+	];
+
 	const directory = join(root, "config");
 
 	await mkdir(directory);
@@ -393,7 +404,7 @@ const checkRouteOutput = async (
 	await writeFile(
 		join(directory, "nano-ssg.config.ts"),
 		`import { runtime } from '../runtime.ts';
-     export default { pagesDir: ${JSON.stringify(pagesDir)}, locales: runtime.locales, publicEnv: runtime.env, site: { url: 'https://example.com', name: 'Example' } };`,
+     export default { pagesDir: ${JSON.stringify(pagesDir)}, redirects: ${JSON.stringify(redirects)}, locales: runtime.locales, publicEnv: runtime.env, site: { url: 'https://example.com', name: 'Example' } };`,
 	);
 
 	const config: InlineConfig = {
@@ -501,6 +512,18 @@ const checkRouteOutput = async (
 
 		assert.equal(llmsFull.status, 200);
 		assert.match(await llmsFull.text(), /## Solutions[\s\S]*### \[hiring\]/);
+
+		for (const [path, location, status] of [
+			["/docs", "/exact", 301],
+			["/docs/", "/en/docs/", 302],
+			["/docs/facegate", "/en/docs/facegate", 302],
+			["/docs/facegate/a%20b", "/en/docs/facegate/a%20b", 302],
+		] as const) {
+			const response = await fetch(origin + path, { redirect: "manual" });
+
+			assert.equal(response.status, status);
+			assert.equal(response.headers.get("Location"), location);
+		}
 
 		const redirect = await fetch(`${origin}/?ref=a%20b`, {
 			headers: { "Accept-Language": "en;q=0.2, it-IT;q=0.8" },
@@ -929,5 +952,20 @@ test("uses built-in rendering and supports optional project overrides", async (c
 	await assert.rejects(
 		build({ ...config, plugins: [ssg()] }),
 		/Cannot read .*nano-ssg\.config\.ts/,
+	);
+});
+
+test("filters wildcard redirect sources from static routes", () => {
+	const paths = ["/docs", "/docs/", "/docs/facegate/setup", "/docs-old"];
+
+	const routes = finalizeRoutes({
+		routes: paths.map((pathname) => ({ pathname, params: {} })),
+		redirects: [{ source: "/docs/:path*" }],
+		locales: [],
+	});
+
+	assert.deepEqual(
+		routes.map((route) => route.pathname),
+		["/docs-old", "/404"],
 	);
 });

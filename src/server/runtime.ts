@@ -1,11 +1,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import { matchRedirect } from "../routing/redirects.ts";
+
 export type RuntimeOptions = {
 	locales?: string[];
 	env?: string[];
 	redirects?: {
-		from: string;
-		to: string;
+		source: string;
+		destination: string;
 		status?: 301 | 302 | 303 | 307 | 308;
 	}[];
 };
@@ -125,7 +127,24 @@ export const runtimeMiddleware = ({
 		}
 
 		const envRequest = path === "/env" && env.length > 0;
-		const redirect = redirects.find(({ from }) => from === path);
+		let redirect;
+
+		for (const rule of redirects) {
+			const capture = matchRedirect({ source: rule.source, pathname: path });
+			if (!capture) continue;
+
+			const location = capture.name
+				? rule.destination.replace(
+						/:([A-Za-z_][A-Za-z0-9_]*)/g,
+						(reference, name) =>
+							name === capture.name ? capture.value : reference,
+					)
+				: rule.destination;
+
+			redirect = { location, status: rule.status ?? 302 };
+			break;
+		}
+
 		let candidates: string[] = [];
 
 		if (path === "/" && !redirect && locales.length) {
@@ -159,7 +178,7 @@ export const runtimeMiddleware = ({
 
 		if (redirect) {
 			response
-				.writeHead(redirect.status ?? 302, { Location: redirect.to })
+				.writeHead(redirect.status, { Location: redirect.location })
 				.end();
 
 			return;
