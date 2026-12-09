@@ -300,6 +300,14 @@ const checkRouteOutput = async (
 	);
 
 	await writeFile(
+		join(root, "public/cover.png"),
+		Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAAAAACcgYFdAAAAC0lEQVR4nGNggAIAAAkAAftSuKkAAAAASUVORK5CYII=",
+			"base64",
+		),
+	);
+
+	await writeFile(
 		join(root, "public/robots.txt"),
 		"User-agent: *\nAllow: /\nDisallow: /en/account\nSitemap: https://example.com/other.xml\n",
 	);
@@ -318,7 +326,7 @@ const checkRouteOutput = async (
 
 	await writeFile(
 		join(root, pageDirectory, "Home.page.tsx"),
-		'export const route = { title: "Home", locales: ["en", "it"] }; export const Page = () => <h1>Home</h1>;',
+		'export const route = { title: "Home", og_image: "/cover.png", locales: ["en", "it"] }; export const Page = () => <h1>Home</h1>;',
 	);
 
 	await writeFile(
@@ -407,6 +415,8 @@ const checkRouteOutput = async (
      export default { pagesDir: ${JSON.stringify(pagesDir)}, redirects: ${JSON.stringify(redirects)}, locales: runtime.locales, publicEnv: runtime.env, site: { url: 'https://example.com', name: 'Example' } };`,
 	);
 
+	let browserRoutes: import("../routing/routes.ts").Route[] = [];
+
 	const config: InlineConfig = {
 		environments:
 			framework === "preact" ? preactConfig.environments : undefined,
@@ -420,6 +430,16 @@ const checkRouteOutput = async (
 				name: "prerender-test-transform",
 				apply: "build",
 				transform(source, id) {
+					if (
+						this.environment.name === "client" &&
+						id === "\0virtual:ssg/routes"
+					) {
+						const snapshot = /export const routes = (\[.*\]);/.exec(source);
+
+						assert.ok(snapshot);
+						browserRoutes = JSON.parse(snapshot[1]);
+					}
+
 					if (!id.endsWith("/Solution.page.tsx")) return;
 
 					const result = source.replace(
@@ -632,6 +652,21 @@ const checkRouteOutput = async (
 	}
 
 	await build(config);
+
+	for (const [pathname, width, height] of [
+		["/en", 2, 3],
+		["/it/soluzioni/incontri", 1, 1],
+	] as const) {
+		const route = browserRoutes.find((item) => item.pathname === pathname);
+
+		assert.equal(route?.metadata?.openGraph?.width, width);
+		assert.equal(route?.metadata?.openGraph?.height, height);
+
+		const html = await readFile(join(root, "dist", pathname + ".html"), "utf8");
+
+		assert.ok(html.includes(`property="og:image:width" content="${width}"`));
+		assert.ok(html.includes(`property="og:image:height" content="${height}"`));
+	}
 
 	const italian = await readFile(
 		join(root, "dist/it/soluzioni/incontri.html"),

@@ -324,6 +324,7 @@ export const createSsg = (
 	let entry: string | undefined;
 	let publicDir = "";
 	let renderer: ViteDevServer;
+	let buildEntry: Entry;
 	let rendererPlugins: Plugin[] = [];
 
 	const plugin: Plugin = {
@@ -498,6 +499,38 @@ export const createSsg = (
 					...rendererPlugins,
 				],
 			});
+
+			buildEntry = await loadEntry({
+				server: renderer,
+				entry,
+				runtime: options.runtime,
+			});
+
+			const imageSizes = new Map<
+				string,
+				Awaited<ReturnType<typeof imageDimensions>>
+			>();
+
+			for (const route of buildEntry.routes) {
+				const graph = route.metadata?.openGraph;
+
+				if (site && publicDir && graph?.image) {
+					const image = graph.image;
+
+					if (!imageSizes.has(image))
+						imageSizes.set(
+							image,
+							await imageDimensions({
+								image,
+								siteUrl: site.url,
+								publicDir,
+								base,
+							}),
+						);
+
+					Object.assign(graph, imageSizes.get(image));
+				}
+			}
 		},
 		async closeBundle() {
 			if (this.environment.config.command === "build" && renderer)
@@ -725,38 +758,13 @@ export const createSsg = (
 					throw new Error("Missing index.html for SSG.");
 
 				const template = Buffer.from(index.source).toString();
-				const server = renderer;
 				const { base } = this.environment.config;
 
-				const app = await loadEntry({ server, entry, runtime });
-
-				const imageSizes = new Map<
-					string,
-					Awaited<ReturnType<typeof imageDimensions>>
-				>();
+				const app = buildEntry;
 
 				const content = new Map<string, string>();
 
 				for (const route of app.routes) {
-					const graph = route.metadata?.openGraph;
-
-					if (site && publicDir && graph?.image) {
-						const image = graph.image;
-
-						if (!imageSizes.has(image))
-							imageSizes.set(
-								image,
-								await imageDimensions({
-									image,
-									siteUrl: site.url,
-									publicDir,
-									base,
-								}),
-							);
-
-						Object.assign(graph, imageSizes.get(image));
-					}
-
 					const rendered = await renderPage({ app, route });
 
 					if (route.metadata?.llmsContent)
@@ -846,6 +854,7 @@ export const createSsg = (
 			metadata: options.metadata,
 			timestamp,
 			renderer: () => renderer,
+			buildRoutes: buildEntry?.routes,
 		})),
 		plugin,
 	];

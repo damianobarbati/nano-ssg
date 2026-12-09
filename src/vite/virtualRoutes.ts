@@ -15,6 +15,7 @@ type RoutePluginOptions = {
 	timestamp: string;
 	locales: string[];
 	renderer?: () => ViteDevServer;
+	buildRoutes?: Route[];
 };
 
 export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
@@ -98,6 +99,7 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 				const {
 					pagesDir,
 					locales,
+					buildRoutes,
 					renderer,
 					site,
 					metadata,
@@ -113,7 +115,9 @@ export const virtualRoutes = (getOptions: () => RoutePluginOptions): Plugin => {
 				const pageGlob = JSON.stringify(`/${pagesDir}/**/*.page.tsx`);
 				let table: string;
 
-				if (this.environment.name === "client" && renderer) {
+				if (this.environment.name === "client" && buildRoutes) {
+					table = `export const routes = ${JSON.stringify(buildRoutes)};`;
+				} else if (this.environment.name === "client" && renderer) {
 					const server = renderer();
 
 					const { routes } = (await server.ssrLoadModule(routesId)) as {
