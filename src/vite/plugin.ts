@@ -293,6 +293,24 @@ const templatePath = (index: string) => {
 	return result;
 };
 
+const readTemplate = async ({ index }: { index: string }) => {
+	const source = templatePath(index);
+	const html = await readFile(source, "utf8");
+	const stylesheet = resolve(dirname(index), "index.css");
+	const stats = statSync(stylesheet, { throwIfNoEntry: false });
+
+	if (source === index || !stats || !stats.isFile()) {
+		return html;
+	}
+
+	const result = html.replace(
+		"</head>",
+		'<link rel="stylesheet" href="/index.css">\n  </head>',
+	);
+
+	return result;
+};
+
 const collectRendererPlugins = async (
 	options: PluginOption[],
 	ssgPlugins: Plugin[],
@@ -652,7 +670,7 @@ export const createSsg = (
 					)
 						return next();
 
-					const template = await readFile(templatePath(indexPath), "utf8");
+					const template = await readTemplate({ index: indexPath });
 
 					const transformed = await server.transformIndexHtml(
 						request.url ?? "/",
@@ -841,7 +859,9 @@ export const createSsg = (
 				const source = templatePath(indexPath);
 				if (source === indexPath) return;
 
-				const html = await readFile(source, "utf8");
+				this.addWatchFile(resolve(dirname(indexPath), "index.css"));
+
+				const html = await readTemplate({ index: indexPath });
 				return html;
 			},
 		},

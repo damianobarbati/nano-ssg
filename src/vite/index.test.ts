@@ -1004,3 +1004,129 @@ test("filters wildcard redirect sources from static routes", () => {
 		["/docs-old", "/404"],
 	);
 });
+
+for (const framework of ["react", "preact"] as const) {
+	for (const scenario of [
+		{ name: "default CSS", css: true, custom: false, base: "/" },
+		{
+			name: "default CSS under a base path",
+			css: true,
+			custom: false,
+			base: "/site/",
+		},
+		{ name: "missing CSS", css: false, custom: false, base: "/" },
+		{ name: "custom HTML", css: true, custom: true, base: "/" },
+	]) {
+		test(`${framework} handles ${scenario.name} in development and production`, async (context) => {
+			const root = await mkdtemp(join(import.meta.dirname, ".ssg-test-"));
+
+			context.after(async () => {
+				await rm(root, { recursive: true, force: true });
+			});
+
+			await mkdir(join(root, "views/docs"), { recursive: true });
+
+			await writeFile(
+				join(root, "views/Home.page.tsx"),
+				"export const Page = () => <h1>Home</h1>;",
+			);
+
+			await writeFile(
+				join(root, "views/docs/Guide.page.tsx"),
+				"export const Page = () => <h1>Guide</h1>;",
+			);
+
+			if (scenario.css) {
+				await writeFile(join(root, "index.css"), '@import "./theme.css";');
+
+				await writeFile(
+					join(root, "theme.css"),
+					"body { --default-style: loaded; }",
+				);
+			}
+
+			if (scenario.custom) {
+				await writeFile(
+					join(root, "index.html"),
+					'<!doctype html><html><head><!--route-metadata--></head><body><div id="root"><!--route-ssg--></div><script type="module">import "virtual:ssg/client";</script></body></html>',
+				);
+			}
+
+			const config: InlineConfig = {
+				root,
+				base: scenario.base,
+				configFile: false,
+				cacheDir: join(root, ".vite"),
+				logLevel: "silent",
+				environments:
+					framework === "preact" ? preactConfig.environments : undefined,
+				plugins: [framework === "preact" ? preact() : react(), ssg()],
+			};
+
+			const expected = scenario.css && !scenario.custom;
+
+			const server = await createServer({
+				...config,
+				server: { host: "127.0.0.1", port: 0 },
+			});
+
+			try {
+				await server.listen();
+				assert.ok(server.httpServer);
+
+				const { port } = server.httpServer.address() as AddressInfo;
+				const origin = `http://127.0.0.1:${port}`;
+
+				for (const route of ["", "docs/guide"]) {
+					const response = await fetch(`${origin}${scenario.base}${route}`);
+					const html = await response.text();
+
+					const links = [
+						...html.matchAll(
+							/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g,
+						),
+					];
+
+					assert.equal(response.status, 200);
+					assert.equal(links.length, expected ? 1 : 0);
+
+					if (expected) {
+						assert.equal(links[0][1], `${scenario.base}index.css`);
+
+						const css = await fetch(new URL(links[0][1], origin));
+
+						assert.equal(css.status, 200);
+						assert.match(await css.text(), /--default-style:\s*loaded/);
+					}
+				}
+			} finally {
+				await server.close();
+			}
+
+			await build(config);
+
+			for (const route of ["index.html", "docs/guide.html"]) {
+				const html = await readFile(join(root, "dist", route), "utf8");
+
+				const links = [
+					...html.matchAll(
+						/<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g,
+					),
+				];
+
+				assert.equal(links.length, expected ? 1 : 0);
+
+				if (expected) {
+					assert.ok(links[0][1].startsWith(`${scenario.base}assets/`));
+
+					const css = await readFile(
+						join(root, "dist", links[0][1].slice(scenario.base.length)),
+						"utf8",
+					);
+
+					assert.match(css, /--default-style:\s*loaded/);
+				}
+			}
+		});
+	}
+}
