@@ -389,7 +389,7 @@ const checkRouteOutput = async (
   `,
 	);
 
-	const runtime = { locales: ["en", "it"], env: ["SSG_PUBLIC_KEY"] };
+	const runtime = { locales: ["en", "it"], publicEnv: ["SSG_PUBLIC_KEY"] };
 
 	const redirects = [
 		{ source: "/docs", destination: "/exact", status: 301 },
@@ -410,9 +410,9 @@ const checkRouteOutput = async (
 	);
 
 	await writeFile(
-		join(directory, "nano-ssg.config.ts"),
+		join(directory, "nano-ssg.ts"),
 		`import { runtime } from '../runtime.ts';
-     export default { pagesDir: ${JSON.stringify(pagesDir)}, redirects: ${JSON.stringify(redirects)}, locales: runtime.locales, publicEnv: runtime.env, site: { url: 'https://example.com', name: 'Example' } };`,
+     export default { pagesDir: ${JSON.stringify(pagesDir)}, redirects: ${JSON.stringify(redirects)}, locales: runtime.locales, publicEnv: runtime.publicEnv, site: { url: 'https://example.com', name: 'Example' } };`,
 	);
 
 	let browserRoutes: import("../routing/routes.ts").Route[] = [];
@@ -766,7 +766,7 @@ const checkRouteOutput = async (
 	assert.deepEqual(fotoneFlags(runtime), [
 		"--langs",
 		"en,it",
-		"--env-json",
+		"--public-env",
 		"SSG_PUBLIC_KEY",
 	]);
 
@@ -839,8 +839,8 @@ test("uses built-in rendering and supports optional project overrides", async (c
 	);
 
 	await writeFile(
-		join(root, "nano-ssg.config.ts"),
-		'export default { locales: ["en", "it"] };',
+		join(root, "nano-ssg.ts"),
+		'export default { locales: ["en", "it"], publicEnv: ["PATH"] };',
 	);
 
 	const config: InlineConfig = {
@@ -852,7 +852,7 @@ test("uses built-in rendering and supports optional project overrides", async (c
 
 	const server = await createServer({
 		...config,
-		plugins: [ssg()],
+		plugins: [ssg({ publicEnv: [] })],
 		optimizeDeps: { include: ["react"] },
 		server: { host: "127.0.0.1", port: 0 },
 	});
@@ -868,6 +868,13 @@ test("uses built-in rendering and supports optional project overrides", async (c
 
 		const { port } = server.httpServer.address() as AddressInfo;
 		const origin = `http://127.0.0.1:${port}`;
+
+		const envResponse = await fetch(`${origin}/env`);
+
+		assert.notEqual(
+			envResponse.headers.get("content-type")?.split(";")[0],
+			"application/json",
+		);
 
 		const home = await fetch(`${origin}/`, {
 			headers: { "Accept-Language": "it" },
@@ -982,11 +989,31 @@ test("uses built-in rendering and supports optional project overrides", async (c
 		/Expected a default export or a named Layout export in \/index\.tsx/,
 	);
 
-	await writeFile(join(root, "nano-ssg.config.ts"), "{");
+	await writeFile(
+		join(root, "nano-ssg.ts"),
+		'export default { env: ["PATH"] };',
+	);
 
 	await assert.rejects(
 		build({ ...config, plugins: [ssg()] }),
-		/Cannot read .*nano-ssg\.config\.ts/,
+		/Replace env with publicEnv/,
+	);
+
+	await writeFile(
+		join(root, "nano-ssg.ts"),
+		'export default { publicEnv: "PATH" };',
+	);
+
+	await assert.rejects(
+		build({ ...config, plugins: [ssg()] }),
+		/publicEnv requires an array of strings/,
+	);
+
+	await writeFile(join(root, "nano-ssg.ts"), "{");
+
+	await assert.rejects(
+		build({ ...config, plugins: [ssg()] }),
+		/Cannot read .*nano-ssg\.ts/,
 	);
 });
 

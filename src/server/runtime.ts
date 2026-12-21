@@ -4,7 +4,7 @@ import { matchRedirect } from "../routing/redirects.ts";
 
 export type RuntimeOptions = {
 	locales?: string[];
-	env?: string[];
+	publicEnv?: string[];
 	redirects?: {
 		source: string;
 		destination: string;
@@ -19,12 +19,12 @@ type RuntimeInput = {
 	homeLocales?: () => string[] | Promise<string[]>;
 };
 
-export const fotoneFlags = ({ locales, env }: RuntimeOptions) => {
+export const fotoneFlags = ({ locales, publicEnv = [] }: RuntimeOptions) => {
 	const flags: string[] = [];
 
 	if (locales?.length) flags.push("--langs", locales.join(","));
 
-	if (env?.length) flags.push("--env-json", env.join(","));
+	if (publicEnv.length) flags.push("--public-env", publicEnv.join(","));
 
 	return flags;
 };
@@ -95,10 +95,10 @@ export const runtimeMiddleware = ({
 	base = "/",
 	homeLocales,
 }: RuntimeInput) => {
-	const { locales = [], env = [], redirects = [] } = options;
+	const { locales = [], publicEnv = [], redirects = [] } = options;
 	const variables: [string, string][] = [];
 
-	for (const name of env) {
+	for (const name of publicEnv) {
 		if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
 			throw new Error(`Invalid environment variable name: ${name}.`);
 
@@ -126,7 +126,7 @@ export const runtimeMiddleware = ({
 			return;
 		}
 
-		const envRequest = path === "/env" && env.length > 0;
+		const envRequest = path === "/env" && publicEnv.length > 0;
 		let redirect;
 
 		for (const rule of redirects) {

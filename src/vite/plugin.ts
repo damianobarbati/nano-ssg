@@ -53,7 +53,6 @@ type Entry = {
 
 export type SsgOptions = RuntimeOptions & {
 	site?: Site;
-	publicEnv?: string[];
 	pagesDir?: string;
 	metadata?: PageMetadata;
 };
@@ -231,8 +230,7 @@ const readOptions = async (
 
 	const {
 		locales = [],
-		env,
-		publicEnv,
+		publicEnv = [],
 		redirects = [],
 		pagesDir = "views",
 		...options
@@ -243,7 +241,14 @@ const readOptions = async (
 			"Export the layout as default from index.tsx in the Vite root and remove the layout option.",
 		);
 
-	const names = overrides.publicEnv ?? overrides.env ?? publicEnv ?? env ?? [];
+	if ("env" in options)
+		throw new Error("Replace env with publicEnv in the SSG configuration.");
+
+	if (
+		!Array.isArray(publicEnv) ||
+		publicEnv.some((name) => typeof name !== "string")
+	)
+		throw new Error("publicEnv requires an array of strings.");
 
 	validateLocales(locales);
 
@@ -279,7 +284,7 @@ const readOptions = async (
 		...options,
 		pagesDir,
 		metadata,
-		runtime: { locales, env: names, redirects },
+		runtime: { locales, publicEnv, redirects },
 	};
 
 	return result;
@@ -405,9 +410,7 @@ export const createSsg = (
 				? dirname(config.configFile)
 				: config.root;
 
-			const settingsPath = normalizePath(
-				resolve(directory, "nano-ssg.config.ts"),
-			);
+			const settingsPath = normalizePath(resolve(directory, "nano-ssg.ts"));
 
 			indexPath = normalizePath(resolve(config.root, "index.html"));
 			options = await readOptions(config, settingsPath, overrides);
@@ -560,10 +563,10 @@ export const createSsg = (
 			renderer = server;
 
 			const { runtime, site } = options;
-			const { locales, env } = runtime;
+			const { locales, publicEnv } = runtime;
 
 			const { base, mode, envDir } = server.config;
-			const values = loadEnv(mode, envDir, env);
+			const values = loadEnv(mode, envDir, publicEnv);
 
 			server.middlewares.use(
 				rangeMiddleware({
@@ -696,9 +699,9 @@ export const createSsg = (
 		},
 		async configurePreviewServer(server) {
 			const { runtime } = options;
-			const { locales, env } = runtime;
+			const { locales, publicEnv } = runtime;
 			const { base, root, build, mode, envDir } = server.config;
-			const values = loadEnv(mode, envDir, env);
+			const values = loadEnv(mode, envDir, publicEnv);
 			const outDir = resolve(root, build.outDir);
 
 			const manifest = JSON.parse(
