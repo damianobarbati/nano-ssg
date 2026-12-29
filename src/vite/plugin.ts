@@ -37,6 +37,7 @@ import { enrichRobots, readRobots } from "../server/robots.ts";
 import {
 	type RuntimeOptions,
 	runtimeMiddleware,
+	validateRedirects,
 	withinBase,
 } from "../server/runtime.ts";
 
@@ -251,6 +252,7 @@ const readOptions = async (
 		throw new Error("publicEnv requires an array of strings.");
 
 	validateLocales(locales);
+	validateRedirects({ locales, redirects });
 
 	if ("pages" in options)
 		throw new Error(

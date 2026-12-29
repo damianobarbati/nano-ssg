@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { matchRedirect } from "../routing/redirects.ts";
+import { compileRedirects, negotiatesLanguage } from "../routing/redirects.ts";
 
 export type RuntimeOptions = {
 	locales?: string[];
@@ -19,12 +19,27 @@ type RuntimeInput = {
 	homeLocales?: () => string[] | Promise<string[]>;
 };
 
-export const fotoneFlags = ({ locales, publicEnv = [] }: RuntimeOptions) => {
+export const validateRedirects = ({
+	locales = [],
+	redirects = [],
+}: RuntimeOptions) => {
+	if (!locales.length && redirects.some(negotiatesLanguage))
+		throw new Error("Automatic :lang redirects require configured locales.");
+};
+
+export const fotoneFlags = ({
+	locales,
+	publicEnv = [],
+	redirects = [],
+}: RuntimeOptions) => {
 	const flags: string[] = [];
 
 	if (locales?.length) flags.push("--langs", locales.join(","));
 
 	if (publicEnv.length) flags.push("--public-env", publicEnv.join(","));
+
+	for (const { source, destination, status = 302 } of redirects)
+		flags.push("--redirect", `${source}=${destination}=${status}`);
 
 	return flags;
 };
@@ -89,6 +104,17 @@ export const withinBase = ({
 	return result;
 };
 
+const withQuery = (location: string, search: string) => {
+	if (!search) return location;
+
+	const hash = location.indexOf("#");
+	const end = hash < 0 ? location.length : hash;
+	const target = location.slice(0, end);
+	const separator = target.includes("?") ? "&" : "?";
+	const result = target + separator + search.slice(1) + location.slice(end);
+	return result;
+};
+
 export const runtimeMiddleware = ({
 	options,
 	values,
@@ -96,6 +122,11 @@ export const runtimeMiddleware = ({
 	homeLocales,
 }: RuntimeInput) => {
 	const { locales = [], publicEnv = [], redirects = [] } = options;
+
+	validateRedirects(options);
+
+	const resolveRedirect = compileRedirects({ redirects, locales });
+
 	const variables: [string, string][] = [];
 
 	for (const name of publicEnv) {
@@ -127,23 +158,13 @@ export const runtimeMiddleware = ({
 		}
 
 		const envRequest = path === "/env" && publicEnv.length > 0;
-		let redirect;
+		const header = request.headers["accept-language"];
+		let selected: string | undefined;
 
-		for (const rule of redirects) {
-			const capture = matchRedirect({ source: rule.source, pathname: path });
-			if (!capture) continue;
-
-			const location = capture.name
-				? rule.destination.replace(
-						/:([A-Za-z_][A-Za-z0-9_]*)/g,
-						(reference, name) =>
-							name === capture.name ? capture.value : reference,
-					)
-				: rule.destination;
-
-			redirect = { location, status: rule.status ?? 302 };
-			break;
-		}
+		const redirect = resolveRedirect(path, () => {
+			selected ??= language({ header, locales });
+			return selected;
+		});
 
 		let candidates: string[] = [];
 
@@ -176,7 +197,7 @@ export const runtimeMiddleware = ({
 			return;
 		}
 
-		if (redirect) {
+		if (redirect && !redirect.negotiate) {
 			response
 				.writeHead(redirect.status, { Location: redirect.location })
 				.end();
@@ -184,10 +205,9 @@ export const runtimeMiddleware = ({
 			return;
 		}
 
-		const locale = language({
-			header: request.headers["accept-language"],
-			locales: candidates,
-		});
+		const location = redirect
+			? redirect.location
+			: `${prefix}/${language({ header, locales: candidates })}`;
 
 		const vary = response.getHeader("Vary");
 
@@ -207,8 +227,8 @@ export const runtimeMiddleware = ({
 		}
 
 		response
-			.writeHead(302, {
-				Location: `${prefix}/${locale}${url.search}`,
+			.writeHead(redirect?.status ?? 302, {
+				Location: withQuery(location, url.search),
 				Vary: fields.join(", "),
 				"Cache-Control": "no-store",
 			})

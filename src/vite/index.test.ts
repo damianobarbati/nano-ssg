@@ -154,8 +154,8 @@ test("rejects ambiguous or incorrectly prefixed localized entries", () => {
 		/Expected locale prefix/,
 	);
 
-	// @ts-expect-error JavaScript callers must receive the same validation.
 	assert.throws(
+		// @ts-expect-error JavaScript callers must receive the same validation.
 		() => discover({ pattern: "/help", entries: [{ path: "/en/help" }] }),
 		/Choose a path or pattern/,
 	);
@@ -264,7 +264,6 @@ test("converts rendered html to markdown", () => {
 	].join("");
 
 	const result = htmlToMarkdown(html);
-
 	assert.match(result, /^# Setup/m);
 	assert.match(result, /\*\*library\*\*/);
 	assert.match(result, /`npm i`/);
@@ -273,6 +272,48 @@ test("converts rendered html to markdown", () => {
 	assert.match(result, /\[Docs\]\(\/docs\)/);
 	assert.doesNotMatch(result, /Home|Copyright/);
 });
+
+const checkLanguageRedirects = async (origin: string) => {
+	for (const [path, preference, status, location] of [
+		["/facekey", "it-IT", 302, "/it/product/facekey"],
+		["/facekey", "fr", 302, "/fr/product/facekey"],
+		["/facekey", "ja", 302, "/en/product/facekey"],
+		["/facekey", undefined, 302, "/en/product/facekey"],
+		["/facekey", "en;q=0.5,it;q=0.9", 302, "/it/product/facekey"],
+		["/facekey?ref=ads", "it", 302, "/it/product/facekey?ref=ads"],
+		["/documentation/sdk", "fr", 302, "/fr/documentation/sdk"],
+		["/old/sdk/a%20b?x=1&x=2", "it", 308, "/it/sdk/a%20b?via=old&x=1&x=2#top"],
+		["/it/product/facekey", "fr", 200, null],
+		["/it/account?ref=ads", "it", 200, null],
+		["/guide/sdk", "it", 302, "/guide/it/sdk"],
+		["/guide/it/sdk", "fr", 404, null],
+		["/cycle", "it", 404, null],
+		["/unknown", "it", 404, null],
+		["/it/legacy/sdk/intro", "fr", 307, "/it/docs/sdk/intro"],
+	] as const) {
+		for (const method of ["GET", "HEAD"]) {
+			const response = await fetch(origin + path, {
+				method,
+				headers: preference ? { "Accept-Language": preference } : {},
+				redirect: "manual",
+			});
+
+			assert.equal(response.status, status, method + " " + path);
+			assert.equal(response.headers.get("Location"), location);
+
+			const vary = response.headers.get("Vary") ?? "";
+
+			if (status === 302 || status === 308) {
+				assert.match(vary, /(?:^|, *)Accept-Language(?:,|$)/i);
+				assert.equal(response.headers.get("Cache-Control"), "no-store");
+			} else {
+				assert.doesNotMatch(vary, /Accept-Language/i);
+			}
+
+			if (method === "HEAD") assert.equal(await response.text(), "");
+		}
+	}
+};
 
 const checkRouteOutput = async (
 	context: TestContext,
@@ -389,9 +430,36 @@ const checkRouteOutput = async (
   `,
 	);
 
-	const runtime = { locales: ["en", "it"], publicEnv: ["SSG_PUBLIC_KEY"] };
+	await writeFile(
+		join(root, pageDirectory, "Facekey.page.tsx"),
+		'export const route = { pattern: "/product/facekey", locales: ["en", "it", "fr"] }; export const Page = () => <h1>Facekey</h1>;',
+	);
+
+	const runtime = {
+		locales: ["en", "it", "fr"],
+		publicEnv: ["SSG_PUBLIC_KEY"],
+	};
 
 	const redirects = [
+		{ source: "/facekey", destination: "/:lang/product/facekey" },
+		{
+			source: "/documentation/:path*",
+			destination: "/:lang/documentation/:path",
+		},
+		{
+			source: "/old/:section/:path*",
+			destination: "/:lang/:section/:path?via=old#top",
+			status: 308,
+		},
+		{
+			source: "/:lang/legacy/:path*",
+			destination: "/:lang/docs/:path",
+			status: 307,
+		},
+		{ source: "/it/account", destination: "/:lang/account" },
+		{ source: "/guide/:path*", destination: "/guide/:lang/:path" },
+		{ source: "/cycle", destination: "/:lang/cycle" },
+		{ source: "/it/cycle", destination: "/cycle" },
 		{ source: "/docs", destination: "/exact", status: 301 },
 		{ source: "/docs/:path*", destination: "/en/docs/:path" },
 	];
@@ -435,7 +503,6 @@ const checkRouteOutput = async (
 						id === "\0virtual:ssg/routes"
 					) {
 						const snapshot = /export const routes = (\[.*\]);/.exec(source);
-
 						assert.ok(snapshot);
 						browserRoutes = JSON.parse(snapshot[1]);
 					}
@@ -470,6 +537,9 @@ const checkRouteOutput = async (
 
 		const { port } = server.httpServer.address() as AddressInfo;
 		const origin = `http://127.0.0.1:${port}`;
+
+		await checkLanguageRedirects(origin);
+
 		const htmlAlias = await fetch(`${origin}/en/solution/dating.html`);
 
 		assert.equal(htmlAlias.status, 200);
@@ -686,7 +756,6 @@ const checkRouteOutput = async (
 	assert.doesNotMatch(italian, /<!--ssg-head-(?:start|end)-->/);
 
 	const script = jsonLdScript.exec(italian.split("</head>")[0]);
-
 	assert.ok(script);
 
 	assert.deepEqual(JSON.parse(script[1]), {
@@ -741,7 +810,6 @@ const checkRouteOutput = async (
 	);
 
 	const llmsFull = await readFile(join(root, "dist/llms-full.txt"), "utf8");
-
 	assert.match(llmsFull, /## Solutions[\s\S]*### \[hiring\]/);
 	assert.match(llmsFull, /Transformed by Vite/);
 	assert.doesNotMatch(llmsFull, /## Soluzioni/);
@@ -751,7 +819,6 @@ const checkRouteOutput = async (
 	});
 
 	const robots = await readFile(join(root, "dist/robots.txt"), "utf8");
-
 	assert.equal(robots, devRobots);
 	assert.match(robots, /^Disallow: \/it\/account\$$/m);
 	assert.doesNotMatch(robots, /^Disallow: \/en\/account\$$/m);
@@ -763,11 +830,21 @@ const checkRouteOutput = async (
 		/staging|internal|SSG_PRIVATE_KEY/,
 	);
 
-	assert.deepEqual(fotoneFlags(runtime), [
+	const manifest = JSON.parse(
+		await readFile(join(root, "dist/routes.json"), "utf8"),
+	);
+
+	assert.deepEqual(manifest.runtime.redirects, redirects);
+
+	assert.deepEqual(fotoneFlags(manifest.runtime), [
 		"--langs",
-		"en,it",
+		"en,it,fr",
 		"--public-env",
 		"SSG_PUBLIC_KEY",
+		...redirects.flatMap(({ source, destination, status }) => [
+			"--redirect",
+			`${source}=${destination}=${status ?? 302}`,
+		]),
 	]);
 
 	await mkdir(join(root, "dist/catalog"));
@@ -785,6 +862,8 @@ const checkRouteOutput = async (
 	try {
 		const { port } = built.httpServer.address() as AddressInfo;
 		const origin = `http://127.0.0.1:${port}`;
+
+		await checkLanguageRedirects(origin);
 
 		assert.equal(
 			await (await fetch(`${origin}/catalog/`)).text(),
@@ -861,7 +940,7 @@ test("uses built-in rendering and supports optional project overrides", async (c
 		await server.listen();
 
 		const includes = server.environments.client.config.optimizeDeps.include;
-
+		assert.ok(includes);
 		assert.ok(includes.includes("react-dom/client"));
 		assert.ok(includes.includes("react"));
 		assert.ok(server.httpServer);
@@ -889,7 +968,6 @@ test("uses built-in rendering and supports optional project overrides", async (c
 		assert.ok(html.includes(supportMarkup));
 
 		const client = html.match(/src="([^"]+html-proxy[^"]+)"/);
-
 		assert.ok(client);
 
 		const script = await fetch(
@@ -1014,6 +1092,19 @@ test("uses built-in rendering and supports optional project overrides", async (c
 	await assert.rejects(
 		build({ ...config, plugins: [ssg()] }),
 		/Cannot read .*nano-ssg\.ts/,
+	);
+});
+
+test("rejects negotiated redirects without locales during build", async () => {
+	await assert.rejects(
+		build({
+			configFile: false,
+			logLevel: "silent",
+			plugins: [
+				ssg({ redirects: [{ source: "/old", destination: "/:lang/new" }] }),
+			],
+		}),
+		/:lang redirects require configured locales/,
 	);
 });
 
