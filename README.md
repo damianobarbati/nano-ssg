@@ -14,7 +14,7 @@ npm add -D nano-ssg react react-dom
 Use the React preset in `vite.config.ts`.
 
 ```ts
-export { default } from 'nano-ssg/react';
+export { default } from "nano-ssg/react";
 ```
 
 For Preact, install nano-ssg and Preact 11.
@@ -26,15 +26,15 @@ npm add -D nano-ssg preact@11
 Use the Preact preset in `vite.config.ts`.
 
 ```ts
-export { default } from 'nano-ssg/preact';
+export { default } from "nano-ssg/preact";
 ```
 
 Create `src/views/Home.page.tsx`.
 
 ```tsx
 export const route = {
-  title: 'Welcome to nano-ssg',
-  description: 'Your first page prerendered with nano-ssg.',
+  title: "Welcome to nano-ssg",
+  description: "Your first page prerendered with nano-ssg.",
 };
 
 export const Page = () => (
@@ -64,7 +64,7 @@ In the quick start, the Vite root is `src/`. Each folder adds a URL segment.
 Names use kebab case in URLs. Use folders for nesting.
 
 | File under `src/views/` | URL           | File under `dist/` |
-|-------------------------|---------------|--------------------|
+| ----------------------- | ------------- | ------------------ |
 | `Home.page.tsx`         | `/`           | `index.html`       |
 | `SignIn.page.tsx`       | `/sign-in`    | `sign-in.html`     |
 | `docs/Home.page.tsx`    | `/docs`       | `docs.html`        |
@@ -102,7 +102,7 @@ hydration. Omit the script for a static-only site.
 nano-ssg exports `Link` and `NavLink` from `virtual:ssg/router` for both React and Preact.
 
 ```tsx
-import { Link, NavLink } from 'virtual:ssg/router';
+import { Link, NavLink } from "virtual:ssg/router";
 ```
 
 Both components take an `href`. An exact pathname match gives `NavLink` the attribute `aria-current="page"`.
@@ -122,13 +122,13 @@ Place `nano-ssg.config.ts` beside `vite.config.ts`, or in the Vite root when the
 passed to `ssg()` override the matching top-level settings.
 
 ```ts
-import type { SsgOptions } from 'nano-ssg';
+import type { SsgOptions } from "nano-ssg";
 
 export default {
-  site: { name: 'Example', url: 'https://example.com' },
-  locales: ['en', 'it'],
+  site: { name: "Example", url: "https://example.com" },
+  locales: ["en", "it"],
   metadata: {
-    og_image: '/images/docs.webp',
+    og_image: "/images/docs.webp",
   },
 } satisfies SsgOptions;
 ```
@@ -162,26 +162,26 @@ The build writes `/en/docs/setup` and `/it/docs/installazione`. Both URLs use th
 in the root `llms.txt` under their own section headings.
 
 ```tsx
-import type { PageProps, PageRoute } from 'virtual:ssg/router';
+import type { PageProps, PageRoute } from "virtual:ssg/router";
 
 export const route = {
-  content_id: 'docs-setup',
-  pattern: '/docs/:slug',
-  locales: ['en', 'it'],
+  content_id: "docs-setup",
+  pattern: "/docs/:slug",
+  locales: ["en", "it"],
   entries: [
     {
-      route_locale: 'en',
-      params: { slug: 'setup' },
-      title: 'Setup',
-      description: 'Set up nano-ssg.',
-      llms_links: [{ group: 'Documentation' }],
+      route_locale: "en",
+      params: { slug: "setup" },
+      title: "Setup",
+      description: "Set up nano-ssg.",
+      llms_links: [{ group: "Documentation" }],
     },
     {
-      route_locale: 'it',
-      params: { slug: 'installazione' },
-      title: 'Installazione',
-      description: 'Configura nano-ssg.',
-      llms_links: [{ group: 'Documentazione' }],
+      route_locale: "it",
+      params: { slug: "installazione" },
+      title: "Installazione",
+      description: "Configura nano-ssg.",
+      llms_links: [{ group: "Documentazione" }],
     },
   ],
 } satisfies PageRoute;
@@ -213,11 +213,44 @@ Compiler.
 You can extend the exported plugin as you need:
 
 ```ts
-import xyzPlugin from '@vitejs/xyz-plugin';
-import preset from 'nano-ssg/react';
-import { mergeConfig } from 'vite';
+import xyzPlugin from "@vitejs/xyz-plugin";
+import preset from "nano-ssg/react";
+import { mergeConfig } from "vite";
 
 export default mergeConfig(preset, {
   plugins: [xyzPlugin()],
 });
 ```
+
+## Development
+
+Use pnpm 12.31.0 from the repository root.
+
+| Command           | Purpose                           |
+| ----------------- | --------------------------------- |
+| `pnpm install`    | Install workspace dependencies.   |
+| `pnpm dev`        | Start development.                |
+| `pnpm build`      | Build all packages.               |
+| `pnpm lint`       | Apply safe fixes and check types. |
+| `pnpm test`       | Run the test suites.              |
+| `pnpm bump patch` | Increment the patch version.      |
+| `pnpm bump minor` | Increment the minor version.      |
+| `pnpm bump major` | Increment the major version.      |
+| `pnpm release`    | Publish to npm in GitHub Actions. |
+
+Run `pnpm build` before the first check. CI fails if lint changes tracked files.
+
+## Release
+
+1. Start with a clean working tree. Run one `pnpm bump` command and check that the root and public package versions match.
+2. Commit the changes and merge them into `main`.
+3. On the merged commit, create and push the matching tag.
+
+```sh
+tag="v$(node -p 'JSON.parse(process.getBuiltinModule("fs").readFileSync("package.json")).version')"
+git tag "$tag"
+git push origin "$tag"
+```
+
+GitHub Actions runs `test`, checks the tag and runs `pnpm release`.
+Set the repository secret `NPM_TOKEN` and set `NPM_PACKAGE_MANIFEST` to `packages/nano-ssg/package.json`.

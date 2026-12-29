@@ -3,3 +3,4 @@ dist/
 *.tgz
 .idea/
 .DS_Store
+/packages/nano-ssg/README.md

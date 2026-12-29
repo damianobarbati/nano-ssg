@@ -1,86 +1,30 @@
 {
-  "name": "nano-ssg",
+  "name": "nano-ssg-monorepo",
   "version": "0.0.19",
-  "description": "Static site generation for React or Preact with Vite.",
+  "private": true,
   "license": "MIT",
   "author": "Damiano Barbati <damiano.barbati@gmail.com> (https://github.com/damianobarbati)",
+  "repository": "https://github.com/damianobarbati/nano-ssg",
+  "description": "Static site generation for React or Preact with Vite.",
   "type": "module",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.0.0",
+    "pnpm": ">=12.31.0"
   },
-  "files": [
-    "dist"
-  ],
-  "exports": {
-    ".": {
-      "types": "./dist/vite/public.d.ts",
-      "import": "./dist/vite/index.js"
-    },
-    "./react": {
-      "types": "./dist/vite/reactConfig.d.ts",
-      "import": "./dist/vite/reactConfig.js"
-    },
-    "./excerpts": {
-      "types": "./dist/server/excerpts.d.ts",
-      "import": "./dist/server/excerpts.js"
-    },
-    "./types": {
-      "types": "./dist/vite/virtual.d.ts"
-    },
-    "./preact": {
-      "types": "./dist/vite/preactConfig.d.ts",
-      "import": "./dist/vite/preactConfig.js"
-    }
-  },
-  "types": "./dist/vite/public.d.ts",
   "scripts": {
-    "build": "rm -rf dist && tsc && cp src/vite/*.d.ts src/vite/template.html dist/vite/",
-    "lint": "oxlint --fix && biome check --write --unsafe && tsc --noEmit",
-    "test": "node --test src/vite/index.test.ts",
-    "prepack": "pnpm run build",
-    "dev": "tsc --watch"
-  },
-  "dependencies": {
-    "@babel/core": "^8.1.9",
-    "@preact/preset-vite": "^2.10.6",
-    "@rolldown/plugin-babel": "^0.3.2",
-    "@tailwindcss/vite": "^4.3.5",
-    "@vitejs/plugin-react": "^6.4.0",
-    "babel-plugin-react-compiler": "^1.0.0",
-    "preact-render-to-string": "^6.8.4",
-    "rollup-plugin-visualizer": "^7.3.0",
-    "tailwindcss": "^4.3.5",
-    "vite-plugin-compression2": "^2.5.4"
-  },
-  "peerDependencies": {
-    "preact": "^11.3.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "vite": "^8.4.2"
+    "lint": "oxlint --fix && biome check --write && tsc --noEmit",
+    "dev": "pnpm -r --parallel --if-present run dev",
+    "build": "pnpm -r --if-present run build",
+    "test": "pnpm -r --if-present run test",
+    "bump": "pnpm -r --include-workspace-root version",
+    "release": "pnpm -F nano-ssg publish --no-git-checks --access public"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.12",
     "@types/node": "^26.6.12",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
     "oxlint": "^1.99.0",
     "oxlint-better": "^1.0.9",
-    "preact": "^11.3.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "typescript": "~7.1.2",
-    "vite": "^8.4.6"
-  },
-  "packageManager": "pnpm@12.31.0",
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    },
-    "react-dom": {
-      "optional": true
-    },
-    "preact": {
-      "optional": true
-    }
+    "typescript": "~7.1.2"
   }
 }

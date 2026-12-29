@@ -1,0 +1,82 @@
+{
+  "name": "nano-ssg",
+  "version": "0.0.19",
+  "license": "MIT",
+  "author": "Damiano Barbati <damiano.barbati@gmail.com> (https://github.com/damianobarbati)",
+  "repository": "https://github.com/damianobarbati/nano-ssg",
+  "description": "Static site generation for React or Preact with Vite.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/vite/public.d.ts",
+      "import": "./dist/vite/index.js"
+    },
+    "./react": {
+      "types": "./dist/vite/reactConfig.d.ts",
+      "import": "./dist/vite/reactConfig.js"
+    },
+    "./excerpts": {
+      "types": "./dist/server/excerpts.d.ts",
+      "import": "./dist/server/excerpts.js"
+    },
+    "./types": {
+      "types": "./dist/vite/virtual.d.ts"
+    },
+    "./preact": {
+      "types": "./dist/vite/preactConfig.d.ts",
+      "import": "./dist/vite/preactConfig.js"
+    }
+  },
+  "types": "./dist/vite/public.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "pnpm run compile --watch",
+    "compile": "tsc --ignoreConfig --target es2022 --lib esnext,dom,dom.iterable --strict --skipLibCheck --rootDir src --outDir dist --rewriteRelativeImportExtensions --noEmitOnError --module esnext --moduleResolution bundler --jsx react-jsx --types node,vite/client --declaration src/vite/*.d.ts src/vite/index.ts src/vite/reactConfig.ts src/vite/preactConfig.ts src/reactClient.tsx src/preactClient.ts src/server/excerpts.ts src/server/render.ts src/server/reactDocument.ts src/server/preactDocument.ts src/router/reactRouter.ts src/router/preactRouter.ts",
+    "build": "rm -rf dist && pnpm run compile",
+    "test": "node --test 'src/**/*.test.ts'",
+    "prepack": "pnpm run build && cp ../../README.md README.md",
+    "precompile": "mkdir -p dist/vite && cp src/vite/*.d.ts src/vite/template.html dist/vite/"
+  },
+  "dependencies": {
+    "@babel/core": "^8.1.9",
+    "@preact/preset-vite": "^2.10.6",
+    "@rolldown/plugin-babel": "^0.3.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "preact-render-to-string": "^6.8.4",
+    "rollup-plugin-visualizer": "^7.3.0",
+    "tailwindcss": "^4.3.5",
+    "vite-plugin-compression2": "^2.5.4"
+  },
+  "peerDependencies": {
+    "preact": "^11.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.2"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "preact": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "preact": "^11.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.6"
+  }
+}
